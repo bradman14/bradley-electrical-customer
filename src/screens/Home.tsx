@@ -21,6 +21,7 @@ function Hero({ go }: { go: (tab: string) => void }) {
       <SmartImage
         src="https://images.pexels.com/photos/18332045/pexels-photo-18332045.jpeg?auto=compress&cs=tinysrgb&h=650&w=940"
         alt="Power lines at sunset"
+        priority
         style={{ position: 'absolute', inset: 0, height: '100%' }}
       />
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8,20,38,0.55) 0%, rgba(8,20,38,0.75) 60%, rgba(8,20,38,0.95) 100%)' }} />
@@ -70,22 +71,42 @@ export function Logo({ size = 36 }: { size?: number }) {
   )
 }
 
+const SERVICE_ICONS: Record<string, string> = {
+  'electrical-installation': '⚡',
+  'electrical-maintenance': '🧰',
+  'electrical-fault-diagnosis': '🔎',
+  'electrical-repairs': '🔧',
+  'equipment-repair-refurbishment': '⚙️',
+  'solar-power-solutions': '☀️',
+  'cctv-installation': '📹',
+  'electric-fence-systems': '🛡️',
+  'fire-alarm-systems': '🚨',
+  'access-control-systems': '🔐',
+}
+
 function QuickCategories({ openService }: { openService: (id: string) => void }) {
-  const icons = ['⚡', '🔌', '☀️', '📷', '🛡️', '🚨']
-  const quick = SERVICES.slice(0, 6)
   return (
-    <section style={{ padding: '28px 20px 8px' }}>
-      <h2 style={{ fontSize: 20, marginBottom: 16 }}>Quick Service Categories</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12 }}>
-        {quick.map((s, i) => (
-          <Card
-            key={s.id}
-            onClick={() => openService(s.id)}
-            style={{ cursor: 'pointer', textAlign: 'center', padding: 16, transition: 'transform 0.15s ease' }}
+    <section style={{ padding: '30px 20px 8px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', gap: 12, marginBottom: 16 }}>
+        <div>
+          <h2 style={{ fontSize: 20, marginBottom: 4 }}>Quick Service Categories</h2>
+          <p style={{ color: 'var(--text-body)', fontSize: 13 }}>Choose what you need help with.</p>
+        </div>
+      </div>
+      <div className="quick-service-grid">
+        {SERVICES.map((service) => (
+          <button
+            key={service.id}
+            type="button"
+            className="quick-service-card"
+            onClick={() => openService(service.id)}
+            aria-label={`Explore ${service.name}`}
           >
-            <div style={{ fontSize: 28, marginBottom: 8 }}>{icons[i]}</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--navy-800)' }}>{s.name}</div>
-          </Card>
+            <span className="quick-service-icon" aria-hidden="true">{SERVICE_ICONS[service.id]}</span>
+            <span className="quick-service-name">{service.name}</span>
+            <span className="quick-service-description">{service.short}</span>
+            <span className="quick-service-arrow" aria-hidden="true">↗</span>
+          </button>
         ))}
       </div>
     </section>
@@ -119,31 +140,16 @@ function WhyChoose() {
 function EmergencyBanner({ go }: { go: (tab: string) => void }) {
   return (
     <section style={{ padding: '32px 20px 8px' }}>
-      <div
-        style={{
-          background: 'linear-gradient(135deg, var(--navy-900), var(--navy-700))',
-          borderRadius: 'var(--radius-lg)',
-          padding: 24,
-          color: '#fff',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 14,
-          boxShadow: 'var(--shadow-raised)',
-        }}
-      >
+      <div style={{ background: 'linear-gradient(135deg, var(--navy-900), var(--navy-700))', borderRadius: 'var(--radius-lg)', padding: 24, color: '#fff', display: 'flex', flexDirection: 'column', gap: 14, boxShadow: 'var(--shadow-raised)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(220,38,38,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>
-            🚨
-          </div>
+          <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(220,38,38,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>🚨</div>
           <div>
             <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 17 }}>Emergency? We are ready.</div>
             <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Call us now for urgent electrical faults.</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          <ActionButton variant="danger" full onClick={() => { window.location.href = 'tel:+254713616932' }}>
-            Call Emergency Line
-          </ActionButton>
+          <ActionButton variant="danger" full onClick={() => { window.location.href = 'tel:+254713616932' }}>Call Emergency Line</ActionButton>
           <ActionButton variant="ghost" onClick={() => go('track')}>Track a Request</ActionButton>
         </div>
       </div>
@@ -164,8 +170,6 @@ function ContactSection() {
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <span>💬</span>
             <a href="https://wa.me/254713616932" target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>WhatsApp Us</a>
-          </div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <span>📍</span>

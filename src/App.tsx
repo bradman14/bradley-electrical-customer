@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { SplashScreen } from './components/SplashScreen'
+import { Spinner } from './components/ui'
 import { Home, Logo } from './screens/Home'
-import { Services } from './screens/Services'
-import { Book } from './screens/Book'
-import { Track } from './screens/Track'
-import { Messages } from './screens/Messages'
 import { getStoredRequest, getStoredToken } from './lib/session'
 import { supabase } from './lib/supabase'
+
+const Services = lazy(() => import('./screens/Services').then((m) => ({ default: m.Services })))
+const Book = lazy(() => import('./screens/Book').then((m) => ({ default: m.Book })))
+const Track = lazy(() => import('./screens/Track').then((m) => ({ default: m.Track })))
+const Messages = lazy(() => import('./screens/Messages').then((m) => ({ default: m.Messages })))
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -31,31 +33,31 @@ export default function App() {
   const seenMessages = useRef(0)
 
   useEffect(() => {
-    if (!showSplash) return
     const timer = window.setTimeout(() => setShowSplash(false), 2800)
     return () => window.clearTimeout(timer)
-  }, [showSplash])
+  }, [])
 
   function go(next: string) {
     setTab(next)
     if (next === 'messages') setUnread(false)
-    window.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
   function openService(id: string) {
     setSelectedService(id)
     setTab('services')
-    window.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  // Poll the token-scoped conversation for new business replies.
   useEffect(() => {
     registerServiceWorker()
     const stored = getStoredRequest()
     if (!stored || !getStoredToken()) return
 
     let active = true
+    let timer: number | undefined
     const checkUnread = async () => {
+      if (document.visibilityState !== 'visible') return
       const { data } = await supabase
         .from('request_messages')
         .select('sender, created_at')
@@ -67,17 +69,28 @@ export default function App() {
       const lastSeen = localStorage.getItem('bo_last_seen_message')
       if (!lastSeen || data.created_at > lastSeen) setUnread(true)
     }
-
-    void checkUnread()
-    const timer = window.setInterval(() => { void checkUnread() }, 10000)
-    return () => { active = false; window.clearInterval(timer) }
+    const start = () => {
+      if (timer === undefined && document.visibilityState === 'visible') {
+        void checkUnread()
+        timer = window.setInterval(() => { void checkUnread() }, 20000)
+      }
+    }
+    const stop = () => {
+      if (timer !== undefined) window.clearInterval(timer)
+      timer = undefined
+    }
+    const onVisibility = () => document.visibilityState === 'visible' ? start() : stop()
+    start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      active = false
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [])
 
-  // reset the dot once the customer has read the conversation
   useEffect(() => {
-    if (tab === 'messages') {
-      seenMessages.current = 0
-    }
+    if (tab === 'messages') seenMessages.current = 0
   }, [tab, unread])
 
   return (
@@ -88,8 +101,8 @@ export default function App() {
           position: 'sticky',
           top: 0,
           zIndex: 40,
-          background: 'rgba(8,20,38,0.92)',
-          backdropFilter: 'blur(12px)',
+          background: 'rgba(8,20,38,0.94)',
+          backdropFilter: 'blur(10px)',
           color: '#fff',
           padding: '12px 20px',
           display: 'flex',
@@ -107,15 +120,18 @@ export default function App() {
         </button>
       </header>
 
-      <main key={tab}>
-        {tab === 'home' && <Home go={go} openService={openService} />}
-        {tab === 'services' && <Services go={go} initialService={selectedService} />}
-        {tab === 'book' && <Book go={go} />}
-        {tab === 'track' && <Track go={go} />}
-        {tab === 'messages' && <Messages go={go} />}
+      <main>
+        <Suspense fallback={<div className="screen-loading"><Spinner size={28} /><span>Loading…</span></div>}>
+          {tab === 'home' && <Home go={go} openService={openService} />}
+          {tab === 'services' && <Services go={go} initialService={selectedService} />}
+          {tab === 'book' && <Book go={go} />}
+          {tab === 'track' && <Track go={go} />}
+          {tab === 'messages' && <Messages go={go} />}
+        </Suspense>
       </main>
 
       <nav
+        aria-label="Main navigation"
         style={{
           position: 'fixed',
           bottom: 0,
@@ -124,7 +140,7 @@ export default function App() {
           width: '100%',
           maxWidth: 560,
           background: 'rgba(8,20,38,0.97)',
-          backdropFilter: 'blur(12px)',
+          backdropFilter: 'blur(10px)',
           borderTop: '1px solid rgba(255,255,255,0.08)',
           display: 'flex',
           justifyContent: 'space-around',
@@ -138,6 +154,7 @@ export default function App() {
             <button
               key={t.id}
               onClick={() => go(t.id)}
+              aria-current={active ? 'page' : undefined}
               style={{
                 background: 'none',
                 border: 'none',
@@ -151,7 +168,7 @@ export default function App() {
                 fontWeight: active ? 700 : 500,
                 padding: '4px 12px',
                 borderRadius: 12,
-                transition: 'color 0.2s ease',
+                transition: 'color 0.18s ease',
                 position: 'relative',
               }}
             >

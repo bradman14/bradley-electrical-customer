@@ -49,6 +49,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
     if (!requestId) return
     let active = true
     const refresh = async () => {
+      if (document.visibilityState !== 'visible') return
       const { data, error } = await supabase
         .from('service_requests')
         .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
@@ -57,7 +58,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
       if (!active || error || !data) return
       setRequest(data as RequestRow)
     }
-    const timer = window.setInterval(() => { void refresh() }, 10000)
+    const timer = window.setInterval(() => { void refresh() }, 20000)
     return () => { active = false; window.clearInterval(timer) }
   }, [requestId])
 
@@ -255,7 +256,7 @@ function LiveMapCard({ request }: { request: RequestRow }) {
     }
 
     void fetchLocation()
-    timer = window.setInterval(() => { void fetchLocation() }, 10000)
+    timer = window.setInterval(() => { if (document.visibilityState === 'visible') void fetchLocation() }, 20000)
 
     return () => {
       if (timer) clearInterval(timer)
