@@ -95,10 +95,10 @@ export function Book({ go }: { go: (tab: string) => void }) {
         <Card>
           <div style={{ display: 'grid', gap: 16 }}>
             <Field label="Your Name">
-              <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sarah Mokoena" />
+              <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Bradley Otieno" />
             </Field>
             <Field label="Phone Number">
-              <input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 082 123 4567" inputMode="tel" />
+              <input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0713 616 932" inputMode="tel" />
             </Field>
             <Field label="Service Required">
               <select style={inputStyle} value={service} onChange={(e) => setService(e.target.value)}>

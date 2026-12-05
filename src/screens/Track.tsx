@@ -116,7 +116,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
           <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 10 }}>Need to talk to us?</div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <ActionButton size="sm" onClick={() => go('messages')}>Open Messages</ActionButton>
-            <ActionButton variant="outline" size="sm" onClick={() => { window.location.href = 'tel:+27110000000' }}>Call Office</ActionButton>
+            <ActionButton variant="outline" size="sm" onClick={() => { window.location.href = 'tel:+254713616932' }}>Call Office</ActionButton>
           </div>
         </Card>
       </div>
