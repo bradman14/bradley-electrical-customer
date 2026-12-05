@@ -10,8 +10,8 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/assets\//, /^\/api\//],
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest}'],
+        navigateFallbackDenylist: [/^\/assets\//, /^\/api\//, /^\/(sitemap\.xml|robots\.txt)$/],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,xml,txt}'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/images\.pexels\.com\/.*/i,
