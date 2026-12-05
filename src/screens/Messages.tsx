@@ -27,7 +27,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
     if (!requestId || !getStoredToken()) {
       return
     }
-    let channel: ReturnType<typeof supabase.channel> | null = null
+    let active = true
 
     async function load() {
       const { data, error: err } = await supabase
@@ -35,29 +35,23 @@ export function Messages({ go }: { go: (tab: string) => void }) {
         .select('id, sender, body, created_at')
         .eq('request_id', requestId!)
         .order('created_at', { ascending: true })
+      if (!active) return
       if (err) {
         setError(true)
       } else {
-        setMessages(data as Message[])
+        const rows = data as Message[]
+        setMessages(rows)
+        const latest = rows[rows.length - 1]
+        if (latest) localStorage.setItem('bo_last_seen_message', latest.created_at)
       }
       setLoading(false)
     }
 
-    load()
-    channel = supabase
-      .channel(`messages-${requestId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'request_messages', filter: `request_id=eq.${requestId}` },
-        (payload) => {
-          const m = payload.new as Message
-          setMessages((prev) => (prev.some((p) => p.id === m.id) ? prev : [...prev, m]))
-        }
-      )
-      .subscribe()
-
+    void load()
+    const timer = window.setInterval(() => { void load() }, 5000)
     return () => {
-      if (channel) void supabase.removeChannel(channel)
+      active = false
+      window.clearInterval(timer)
     }
   }, [requestId])
 
