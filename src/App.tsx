@@ -85,7 +85,7 @@ export default function App() {
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', minHeight: '100dvh', background: 'var(--bg-light)', position: 'relative' }}>
-      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      {showSplash && <SplashScreen />}
       <header
         style={{
           position: 'sticky',
