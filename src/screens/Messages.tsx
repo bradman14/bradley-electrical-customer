@@ -20,6 +20,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
   const [error, setError] = useState(false)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [hasRequest] = useState(!!requestId && !!getStoredToken())
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -31,6 +32,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
 
     async function load() {
       if (document.visibilityState !== 'visible') return
+      setError(false)
       const { data, error: err } = await supabase
         .from('request_messages')
         .select('id, sender, body, created_at')
@@ -54,7 +56,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
       active = false
       window.clearInterval(timer)
     }
-  }, [requestId])
+  }, [requestId, refreshKey])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -90,7 +92,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
       <div style={{ padding: '24px 20px 8px' }}>
         <h1 style={{ fontSize: 26 }}>Messages</h1>
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginTop: 4 }}>
-          Chat with the B.O team about reference <strong style={{ fontFamily: 'Space Grotesk' }}>{stored?.reference}</strong>
+          Send a message to our team about request <strong style={{ fontFamily: 'Space Grotesk' }}>{stored?.reference}</strong>
         </p>
       </div>
 
@@ -99,12 +101,13 @@ export function Messages({ go }: { go: (tab: string) => void }) {
           <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 60 }}><Spinner size={28} /></div>
         ) : error ? (
           <div style={{ textAlign: 'center', padding: 32, color: 'var(--text-body)', fontSize: 14 }}>
-            Messages could not be loaded. Please try again later.
+            We couldn't load this conversation. Check your connection and try again.
+            <div style={{ marginTop: 14 }}><ActionButton variant="outline" size="sm" onClick={() => setRefreshKey((v) => v + 1)}>Try Again</ActionButton></div>
           </div>
         ) : messages.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-body)', fontSize: 14 }}>
             <div style={{ fontSize: 36, marginBottom: 12 }}>💬</div>
-            No messages yet — say hello or ask a question about your request.
+            No messages yet. Send us a question and our team will respond here.
           </div>
         ) : (
           messages.map((m) => {
@@ -160,7 +163,9 @@ export function Messages({ go }: { go: (tab: string) => void }) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void send() }}
-          placeholder="Type a message…"
+          aria-label="Write a message to B.O Electrical Solutions"
+          placeholder="Message the B.O team…"
+          maxLength={2000}
           style={{
             flex: 1,
             padding: '12px 16px',
