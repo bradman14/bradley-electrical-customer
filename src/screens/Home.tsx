@@ -19,8 +19,8 @@ function Hero({ go }: { go: (tab: string) => void }) {
   return (
     <section style={{ position: 'relative', overflow: 'hidden', minHeight: 480, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <SmartImage
-        src="https://images.pexels.com/photos/18332045/pexels-photo-18332045.jpeg?auto=compress&cs=tinysrgb&h=650&w=940"
-        alt="Power lines at sunset"
+        src={SERVICES[0].image}
+        alt="Electrical installation work"
         priority
         style={{ position: 'absolute', inset: 0, height: '100%' }}
       />
@@ -34,9 +34,9 @@ function Hero({ go }: { go: (tab: string) => void }) {
           </div>
         </div>
         <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--cyan-accent)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
-        <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Welcome — Professional Electrical Solutions You Can Trust.</h1>
+        <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Reliable Electrical Solutions for Homes & Businesses.</h1>
         <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, marginBottom: 24, maxWidth: 340 }}>
-          Electrical installation, maintenance, repairs, solar and security solutions for homes and businesses in Mombasa.
+          From a single electrical fault to a complete installation, get clear communication and practical support from a local Mombasa service team.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 340 }}>
           <ActionButton size="lg" full onClick={() => go('book')}>Request a Service</ActionButton>
@@ -89,8 +89,8 @@ function QuickCategories({ openService }: { openService: (id: string) => void })
     <section style={{ padding: '30px 20px 8px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', gap: 12, marginBottom: 16 }}>
         <div>
-          <h2 style={{ fontSize: 20, marginBottom: 4 }}>Quick Service Categories</h2>
-          <p style={{ color: 'var(--text-body)', fontSize: 13 }}>Choose what you need help with.</p>
+          <h2 style={{ fontSize: 20, marginBottom: 4 }}>Electrical Services</h2>
+          <p style={{ color: 'var(--text-body)', fontSize: 13 }}>Explore our services and find the right support for your property.</p>
         </div>
       </div>
       <div className="quick-service-grid">
@@ -116,14 +116,14 @@ function QuickCategories({ openService }: { openService: (id: string) => void })
 function WhyChoose() {
   const reasons = [
     { icon: '🛡️', title: 'Safety First', body: 'We take care with every installation, repair and maintenance task.' },
-    { icon: '⏱️', title: 'On Time', body: 'We respect your schedule and arrive when we say we will, with the right tools on hand.' },
+    { icon: '⏱️', title: 'On Time', body: 'We discuss availability and agree on a suitable visit time before work begins.' },
     { icon: '🔍', title: 'Honest Diagnosis', body: 'We find the real cause of the problem and explain your options before any work begins.' },
     { icon: '🤝', title: 'One Point of Contact', body: 'Track your request and chat with us directly in the app — no call-centre runaround.' },
   ]
   return (
     <section style={{ padding: '32px 20px 8px' }}>
       <h2 style={{ fontSize: 20, marginBottom: 4 }}>Why Choose B.O Electrical Solutions?</h2>
-      <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 18 }}>Because your power and safety deserve more than a quick fix.</p>
+      <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 18 }}>Thoughtful service, clear communication and safety-conscious work at every stage.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
         {reasons.map((r) => (
           <Card key={r.title} style={{ padding: 18 }}>
@@ -144,12 +144,12 @@ function EmergencyBanner({ go }: { go: (tab: string) => void }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(220,38,38,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 }}>🚨</div>
           <div>
-            <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 17 }}>Emergency? We are ready.</div>
-            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Call us now for urgent electrical faults.</div>
+            <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 17 }}>Electrical issue that needs urgent attention?</div>
+            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.7)' }}>Speak to our team about the next available support.</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          <ActionButton variant="danger" full onClick={() => { window.location.href = 'tel:+254713616932' }}>Call Emergency Line</ActionButton>
+          <ActionButton variant="danger" full onClick={() => { window.location.href = 'tel:+254713616932' }}>Call B.O Electrical</ActionButton>
           <ActionButton variant="ghost" onClick={() => go('track')}>Track a Request</ActionButton>
         </div>
       </div>
@@ -160,7 +160,8 @@ function EmergencyBanner({ go }: { go: (tab: string) => void }) {
 function ContactSection() {
   return (
     <section style={{ padding: '32px 20px 8px' }}>
-      <h2 style={{ fontSize: 20, marginBottom: 18 }}>Get In Touch</h2>
+      <h2 style={{ fontSize: 20, marginBottom: 6 }}>Talk to Our Team</h2>
+      <p style={{ color: "var(--text-body)", fontSize: 13, marginBottom: 16 }}>Have a question before booking? We are happy to hear from you.</p>
       <Card>
         <div style={{ display: 'grid', gap: 14, fontSize: 14 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -173,7 +174,7 @@ function ContactSection() {
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <span>📍</span>
-            <span style={{ color: 'var(--text-body)' }}>Serving Mombasa and surrounding areas, Kenya.</span>
+            <span style={{ color: 'var(--text-body)' }}>Mobile service across Mombasa and nearby areas. Contact us to confirm coverage.</span>
           </div>
           <div style={{ display: 'flex', gap: 12, paddingTop: 6, borderTop: '1px solid var(--neutral-200)' }}>
             <a href="https://www.instagram.com/b.o_electrical_solutions/" target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 600 }}>Instagram</a>
