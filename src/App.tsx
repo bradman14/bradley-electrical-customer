@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Home, Logo } from './screens/Home'
 import { Services } from './screens/Services'
 import { Book } from './screens/Book'
 import { Track } from './screens/Track'
 import { Messages } from './screens/Messages'
-import { getStoredRequest } from './lib/session'
+import { getStoredRequest, getStoredToken } from './lib/session'
+import { supabase } from './lib/supabase'
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -14,10 +15,18 @@ const TABS = [
   { id: 'messages', label: 'Messages', icon: '💬' },
 ]
 
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    /* offline support unavailable — app still works online */
+  })
+}
+
 export default function App() {
   const [tab, setTab] = useState('home')
   const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
+  const seenMessages = useRef(0)
 
   function go(next: string) {
     setTab(next)
@@ -31,30 +40,37 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }
 
-  // poll for new business messages to show an unread dot
+  // realtime unread indicator for business replies
   useEffect(() => {
-    if (tab === 'messages') return
+    registerServiceWorker()
     const stored = getStoredRequest()
-    if (!stored) return
-    let active = true
-    const timer = setInterval(async () => {
-      try {
-        const { supabase } = await import('./lib/supabase')
-        const { count } = await supabase
-          .from('request_messages')
-          .select('id', { count: 'exact', head: true })
-          .eq('request_id', stored.id)
-          .eq('sender', 'business')
-        if (active && count && count > 0) setUnread(true)
-      } catch {
-        /* ignore polling errors */
-      }
-    }, 30000)
+    if (!stored || !getStoredToken()) return
+
+    const channel = supabase
+      .channel(`unread-${stored.id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'request_messages', filter: `request_id=eq.${stored.id}` },
+        (payload) => {
+          const m = payload.new as { sender: string }
+          if (m.sender !== 'business') return
+          seenMessages.current += 1
+          setUnread(true)
+        }
+      )
+      .subscribe()
+
     return () => {
-      active = false
-      clearInterval(timer)
+      void supabase.removeChannel(channel)
     }
-  }, [tab])
+  }, [])
+
+  // reset the dot once the customer has read the conversation
+  useEffect(() => {
+    if (tab === 'messages') {
+      seenMessages.current = 0
+    }
+  }, [tab, unread])
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', minHeight: '100dvh', background: 'var(--bg-light)', position: 'relative' }}>

@@ -42,6 +42,26 @@ export function Track({ go }: { go: (tab: string) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // keep status, electrician and progress live as the business updates the job
+  const requestId = request?.id
+  useEffect(() => {
+    if (!requestId) return
+    const channel = supabase
+      .channel(`request-${requestId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'service_requests', filter: `id=eq.${requestId}` },
+        (payload) => {
+          const row = payload.new as RequestRow
+          setRequest((prev) => (prev ? { ...prev, ...row } : row))
+        }
+      )
+      .subscribe()
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [requestId])
+
   if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>

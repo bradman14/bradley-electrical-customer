@@ -34,7 +34,7 @@ function Hero({ go }: { go: (tab: string) => void }) {
           </div>
         </div>
         <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--cyan-accent)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
-        <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Professional Electrical Solutions You Can Trust.</h1>
+        <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Welcome — Professional Electrical Solutions You Can Trust.</h1>
         <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, marginBottom: 24, maxWidth: 340 }}>
           Installations, maintenance, solar and security — handled by qualified professionals.
         </p>
