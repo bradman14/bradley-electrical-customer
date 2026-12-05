@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
 import { SmartImage, PageHeading } from '../components/ui'
@@ -8,12 +8,6 @@ export function Services({ go, initialService }: { go: (tab: string) => void; in
   const [detail, setDetail] = useState<Service | null>(
     initialService ? SERVICES.find((s) => s.id === initialService) ?? null : null
   )
-
-  useEffect(() => {
-    if (initialService) {
-      setDetail(SERVICES.find((s) => s.id === initialService) ?? null)
-    }
-  }, [initialService])
 
   if (detail) {
     return <ServiceDetail service={detail} onBack={() => setDetail(null)} go={go} />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
-import { getStoredToken, getStoredRequest } from '../lib/session'
+import { getStoredRequest, getStoredToken } from '../lib/session'
 import { supabase } from '../lib/supabase'
 
 type Message = {
@@ -13,20 +13,18 @@ type Message = {
 }
 
 export function Messages({ go }: { go: (tab: string) => void }) {
+  const stored = getStoredRequest()
+  const requestId = stored?.id ?? null
   const [messages, setMessages] = useState<Message[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!!requestId && !!getStoredToken())
   const [error, setError] = useState(false)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const [hasRequest, setHasRequest] = useState(true)
+  const [hasRequest] = useState(!!requestId && !!getStoredToken())
   const bottomRef = useRef<HTMLDivElement>(null)
-  const stored = getStoredRequest()
-  const requestId = stored?.id ?? null
 
   useEffect(() => {
     if (!requestId || !getStoredToken()) {
-      setHasRequest(false)
-      setLoading(false)
       return
     }
     let channel: ReturnType<typeof supabase.channel> | null = null

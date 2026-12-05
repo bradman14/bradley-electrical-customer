@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import { supabase, SERVICE_PHOTOS_BUCKET } from './supabase'
 
 const TOKEN_KEY = 'bo_access_token'
@@ -41,7 +40,7 @@ export function clearStoredRequest() {
   localStorage.removeItem(REFERENCE_KEY)
 }
 
-export async function uploadPhotos(token: string, requestId: string, files: File[]): Promise<string[]> {
+export async function uploadPhotos(requestId: string, files: File[]): Promise<string[]> {
   const paths: string[] = []
   for (const file of files) {
     const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
@@ -52,6 +51,5 @@ export async function uploadPhotos(token: string, requestId: string, files: File
     if (error) throw error
     paths.push(path)
   }
-  void token
   return paths
 }

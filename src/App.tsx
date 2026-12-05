@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Home, Logo } from './screens/Home'
 import { Services } from './screens/Services'
 import { Book } from './screens/Book'
@@ -21,6 +21,7 @@ export default function App() {
 
   function go(next: string) {
     setTab(next)
+    if (next === 'messages') setUnread(false)
     window.scrollTo({ top: 0 })
   }
 
@@ -32,10 +33,7 @@ export default function App() {
 
   // poll for new business messages to show an unread dot
   useEffect(() => {
-    if (tab === 'messages') {
-      setUnread(false)
-      return
-    }
+    if (tab === 'messages') return
     const stored = getStoredRequest()
     if (!stored) return
     let active = true

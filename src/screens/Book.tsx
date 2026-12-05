@@ -227,7 +227,7 @@ async function ensureRequestRow(args: {
       .maybeSingle()
     if (!updErr && updated) {
       if (photos.length > 0) {
-        const paths = await uploadPhotos(token, existingId, photos)
+        const paths = await uploadPhotos(existingId, photos)
         await supabase.from('service_requests').update({ photo_paths: paths }).eq('id', existingId)
       }
       return existingId
@@ -246,7 +246,7 @@ async function ensureRequestRow(args: {
   if (insErr || !created) throw insErr ?? new Error('insert failed')
 
   if (photos.length > 0) {
-    const paths = await uploadPhotos(newToken, created.id, photos)
+    const paths = await uploadPhotos(created.id, photos)
     await supabase.from('service_requests').update({ photo_paths: paths }).eq('id', created.id)
   }
   return created.id

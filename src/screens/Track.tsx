@@ -18,18 +18,14 @@ type RequestRow = {
 }
 
 export function Track({ go }: { go: (tab: string) => void }) {
+  const stored = getStoredRequest()
+  const token = getStoredToken()
   const [request, setRequest] = useState<RequestRow | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [notFound, setNotFound] = useState(false)
+  const [loading, setLoading] = useState(!!stored && !!token)
+  const [notFound, setNotFound] = useState(!stored || !token)
 
   useEffect(() => {
-    const stored = getStoredRequest()
-    const token = getStoredToken()
-    if (!stored || !token) {
-      setLoading(false)
-      setNotFound(true)
-      return
-    }
+    if (!stored || !token) return
     ;(async () => {
       const { data, error } = await supabase
         .from('service_requests')
@@ -43,6 +39,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
       }
       setLoading(false)
     })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   if (loading) {
@@ -307,6 +304,8 @@ function MiniMap({ electrician, customer }: { electrician: LatLng; customer: Lat
   const [mapReady, setMapReady] = useState(false)
   const mapRef = useRef<import('leaflet').Map | null>(null)
   const layerRef = useRef<import('leaflet').CircleMarker[]>([])
+  const customerRef = useRef<LatLng | null>(customer)
+  customerRef.current = customer
 
   useEffect(() => {
     let cancelled = false
@@ -344,13 +343,14 @@ function MiniMap({ electrician, customer }: { electrician: LatLng; customer: Lat
       layerRef.current = []
       const eMarker = L.circleMarker([electrician.lat, electrician.lng], { radius: 9, color: '#2f7df6', fillColor: '#4a94ff', fillOpacity: 1, weight: 3 }).addTo(map)
       layerRef.current.push(eMarker)
-      if (customer) {
-        const cMarker = L.circleMarker([customer.lat, customer.lng], { radius: 8, color: '#081426', fillColor: '#22d3ee', fillOpacity: 1, weight: 3 }).addTo(map)
+      const cust = customerRef.current
+      if (cust) {
+        const cMarker = L.circleMarker([cust.lat, cust.lng], { radius: 8, color: '#081426', fillColor: '#22d3ee', fillOpacity: 1, weight: 3 }).addTo(map)
         layerRef.current.push(cMarker)
-        map.fitBounds(L.latLngBounds([[electrician.lat, electrician.lng], [customer.lat, customer.lng]]).pad(0.35))
+        map.fitBounds(L.latLngBounds([[electrician.lat, electrician.lng], [cust.lat, cust.lng]]).pad(0.35))
       }
     })()
-  }, [mapReady, electrician.lat, electrician.lng, customer?.lat, customer?.lng])
+  }, [mapReady, electrician])
 
   return (
     <div
