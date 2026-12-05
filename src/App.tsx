@@ -9,6 +9,7 @@ const Services = lazy(() => import('./screens/Services').then((m) => ({ default:
 const Book = lazy(() => import('./screens/Book').then((m) => ({ default: m.Book })))
 const Track = lazy(() => import('./screens/Track').then((m) => ({ default: m.Track })))
 const Messages = lazy(() => import('./screens/Messages').then((m) => ({ default: m.Messages })))
+const CustomerAccount = lazy(() => import('./screens/CustomerAccount').then((m) => ({ default: m.CustomerAccount })))
 
 const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
@@ -16,6 +17,7 @@ const TABS = [
   { id: 'book', label: 'Book', icon: '＋' },
   { id: 'track', label: 'Track', icon: '📍' },
   { id: 'messages', label: 'Messages', icon: '💬' },
+  { id: 'account', label: 'Account', icon: '◉' },
 ]
 
 type InstallPromptEvent = Event & {
@@ -245,6 +247,7 @@ export default function App() {
           {tab === 'book' && <Book go={go} />}
           {tab === 'track' && <Track go={go} />}
           {tab === 'messages' && <Messages go={go} />}
+          {tab === 'account' && <CustomerAccount go={go} />}
         </Suspense>
       </main>
 
