@@ -193,7 +193,7 @@ export default function App() {
           </div>
         </button>
         <button type="button" onClick={installApp} className="install-app-button" aria-label="Install B.O Electrical Solutions on this device">
-          <span aria-hidden="true">{appInstalled ? '✓' : '↓'}</span> {appInstalled ? 'Installed' : 'Install App'}
+          <span aria-hidden="true">{appInstalled ? '✓' : '↓'}</span> {appInstalled ? 'Installed ✓' : 'Install Web App'}
         </button>
       </header>
 
