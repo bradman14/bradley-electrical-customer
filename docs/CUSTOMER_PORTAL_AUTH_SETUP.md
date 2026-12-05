@@ -2,15 +2,20 @@
 
 The customer app now supports passwordless email sign-in. Customers receive a one-time sign-in link, then use the same account on another device.
 
-## 1. Allow the customer app redirect
+## 1. Configure the email verification template
 
-In Supabase Dashboard, open **Authentication → URL Configuration**.
+In Supabase Dashboard, open **Authentication → Email Templates → Magic Link**.
 
-Add this exact URL to **Redirect URLs**:
+The customer app uses a 6-digit email code. Update the Magic Link template so it displays `{{ .Token }}`, for example:
 
-`https://bradley-electrical-customer.bradleyodindo.workers.dev`
+```html
+<h2>Your B.O Electrical sign-in code</h2>
+<p>Enter this 6-digit code in the customer app to securely sign in:</p>
+<h1>{{ .Token }}</h1>
+<p>If you did not request this code, you can ignore this email.</p>
+```
 
-Do not remove existing redirect URLs. The customer app passes its current origin as the email sign-in redirect.
+Keep the code as plain text in the template; do not replace it with a confirmation URL. The app verifies the code with Supabase Auth.
 
 ## 2. Configure email delivery before public launch
 
