@@ -18,6 +18,8 @@ const TABS = [
   { id: 'messages', label: 'Messages', icon: '💬' },
 ]
 
+const APK_DOWNLOAD_URL = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_ANDROID_APK_URL
+
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return
   navigator.serviceWorker.register('/sw.js').catch(() => {
@@ -30,6 +32,7 @@ export default function App() {
   const [tab, setTab] = useState('home')
   const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
+  const [showInstallInfo, setShowInstallInfo] = useState(false)
   const seenMessages = useRef(0)
 
   useEffect(() => {
@@ -47,6 +50,14 @@ export default function App() {
     setSelectedService(id)
     setTab('services')
     window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  function installApp() {
+    if (APK_DOWNLOAD_URL) {
+      window.location.assign(APK_DOWNLOAD_URL)
+      return
+    }
+    setShowInstallInfo(true)
   }
 
   useEffect(() => {
@@ -101,24 +112,40 @@ export default function App() {
           position: 'sticky',
           top: 0,
           zIndex: 40,
-          background: 'rgba(8,20,38,0.94)',
+          background: 'rgba(8,20,38,0.97)',
           backdropFilter: 'blur(10px)',
           color: '#fff',
-          padding: '12px 20px',
+          padding: '10px 14px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: 10,
           borderBottom: '1px solid rgba(255,255,255,0.08)',
         }}
       >
-        <button onClick={() => go('home')} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0 }}>
+        <button onClick={() => go('home')} aria-label="B.O Electrical Solutions home" style={{ display: 'flex', alignItems: 'center', gap: 9, background: 'none', border: 'none', color: '#fff', cursor: 'pointer', padding: 0, minWidth: 0, textAlign: 'left' }}>
           <Logo size={32} />
-          <div style={{ textAlign: 'left' }}>
-            <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 13, letterSpacing: '0.04em' }}>B.O ELECTRICAL</div>
-            <div style={{ fontSize: 9, letterSpacing: '0.2em', color: 'var(--blue-300)' }}>POWERING THE NEXT GENERATION</div>
+          <div style={{ textAlign: 'left', minWidth: 0 }}>
+            <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 12, letterSpacing: '0.03em', whiteSpace: 'nowrap' }}>B.O ELECTRICAL</div>
+            <div style={{ fontSize: 8, letterSpacing: '0.12em', color: 'var(--blue-300)', whiteSpace: 'nowrap' }}>POWERING THE NEXT GENERATION</div>
           </div>
         </button>
+        <button type="button" onClick={installApp} className="install-app-button" aria-label="Install the B.O Electrical Android app">
+          <span aria-hidden="true">↓</span> Install App
+        </button>
       </header>
+
+      {showInstallInfo && (
+        <div className="install-dialog-backdrop" role="presentation" onClick={() => setShowInstallInfo(false)}>
+          <section className="install-dialog" role="dialog" aria-modal="true" aria-labelledby="install-dialog-title" onClick={(event) => event.stopPropagation()}>
+            <div className="install-dialog-icon" aria-hidden="true">📲</div>
+            <h2 id="install-dialog-title">B.O Android App</h2>
+            <p>We're preparing the official signed Android installer and checking it before release. The APK download will appear here as soon as it is ready.</p>
+            <p className="install-dialog-note">For now, you can continue using the secure web app. You don't need to install anything to book or track a service.</p>
+            <button type="button" className="install-dialog-close" onClick={() => setShowInstallInfo(false)}>Continue to Web App</button>
+          </section>
+        </div>
+      )}
 
       <main>
         <Suspense fallback={<div className="screen-loading"><Spinner size={28} /><span>Loading…</span></div>}>
