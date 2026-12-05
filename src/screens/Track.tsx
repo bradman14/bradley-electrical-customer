@@ -109,9 +109,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
           </div>
         </Card>
 
-        {(request.status === 'assigned' || request.status === 'on_the_way' || request.status === 'in_progress') && (
-          <LiveMapCard request={request} />
-        )}
+        <LiveMapCard request={request} />
 
         <Card>
           <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 10 }}>Need to talk to us?</div>
