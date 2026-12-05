@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase'
 
 type Submitted = {
   reference: string
+  photosFailed: boolean
 }
 
 export function Book({ go }: { go: (tab: string) => void }) {
@@ -19,7 +20,11 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [service, setService] = useState(SERVICES[0].name)
   const [propertyType, setPropertyType] = useState(PROPERTY_TYPES[0])
   const [location, setLocation] = useState('')
+  const [landmark, setLandmark] = useState('')
+  const [appointmentDate, setAppointmentDate] = useState('')
+  const [appointmentTime, setAppointmentTime] = useState('')
   const [description, setDescription] = useState('')
+  const [photoUrls, setPhotoUrls] = useState<string[]>([])
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null)
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'loading' | 'granted' | 'denied'>('idle')
   const [photos, setPhotos] = useState<File[]>([])
@@ -28,9 +33,17 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    const urls = photos.map((file) => URL.createObjectURL(file))
+    setPhotoUrls(urls)
+    return () => urls.forEach((url) => URL.revokeObjectURL(url))
+  }, [photos])
+
   function addPhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? [])
-    if (selected.length) setPhotos((current) => [...current, ...selected])
+    const allowed = selected.filter((file) => file.type.startsWith('image/') && file.size <= 5 * 1024 * 1024)
+    setError(selected.length !== allowed.length ? 'Only image files up to 5 MB each can be attached.' : null)
+    if (allowed.length) setPhotos((current) => [...current, ...allowed].slice(0, 5))
     // Allow selecting the same photo again if the customer removes/retries.
     event.target.value = ''
   }
@@ -57,22 +70,32 @@ export function Book({ go }: { go: (tab: string) => void }) {
       setError('Please fill in your name, phone number and location.')
       return
     }
+    const digits = phone.replace(/\\D/g, '')
+    const normalizedPhone = digits.startsWith('254') ? digits : digits.startsWith('0') ? `254${digits.slice(1)}` : digits
+    if (!/^(254)(7|1)\\d{8}$/.test(normalizedPhone)) {
+      setError('Enter a valid Kenyan mobile number, e.g. 0713 616 932 or +254 713 616 932.')
+      return
+    }
+    if (photos.length > 5) {
+      setError('Please attach no more than 5 photos.')
+      return
+    }
     setSaving(true)
     try {
       const created = await ensureRequestRow({
         fields: {
           customer_name: name.trim(),
-          phone: phone.trim(),
+          phone: normalizedPhone,
           service,
           property_type: propertyType,
-          location: location.trim(),
-          problem: description.trim() || null,
+          location: landmark.trim() ? `${location.trim()} (Near: ${landmark.trim()})` : location.trim(),
+          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\\n') || null,
           latitude: gps?.lat ?? null,
           longitude: gps?.lng ?? null,
         },
         photos,
       })
-      setSubmitted({ reference: created.reference })
+      setSubmitted({ reference: created.reference, photosFailed: created.photosFailed })
       setStep('confirm')
     } catch {
       setError('We could not submit your request. Please check your connection and try again.')
@@ -85,6 +108,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
     return (
       <ConfirmScreen
         reference={submitted.reference}
+        photosFailed={submitted.photosFailed}
         onTrack={() => go('track')}
         onHome={() => go('home')}
       />
@@ -106,7 +130,8 @@ export function Book({ go }: { go: (tab: string) => void }) {
               <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Bradley Otieno" />
             </Field>
             <Field label="Phone Number">
-              <input style={inputStyle} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0713 616 932" inputMode="tel" />
+              <input style={inputStyle} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0713 616 932" inputMode="tel" />
+              <span style={hintStyle}>Kenyan mobile number used to contact you about this request.</span>
             </Field>
             <Field label="Service Required">
               <select style={inputStyle} value={service} onChange={(e) => setService(e.target.value)}>
@@ -123,8 +148,24 @@ export function Book({ go }: { go: (tab: string) => void }) {
               </select>
             </Field>
             <Field label="Location / Address">
-              <input style={inputStyle} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Suburb, street or complex name" />
+              <input style={inputStyle} autoComplete="street-address" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Area, street or building name" />
             </Field>
+            <Field label="Nearest Landmark (optional)">
+              <input style={inputStyle} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="e.g. Near a school, shop or stage" />
+            </Field>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <Field label="Preferred Date (optional)">
+                <input style={inputStyle} type="date" min={new Date().toISOString().slice(0, 10)} value={appointmentDate} onChange={(e) => setAppointmentDate(e.target.value)} />
+              </Field>
+              <Field label="Preferred Time (optional)">
+                <select style={inputStyle} value={appointmentTime} onChange={(e) => setAppointmentTime(e.target.value)}>
+                  <option value="">Any time</option>
+                  <option value="Morning (8 AM–12 PM)">Morning</option>
+                  <option value="Afternoon (12 PM–4 PM)">Afternoon</option>
+                  <option value="Evening (4 PM–6 PM)">Evening</option>
+                </select>
+              </Field>
+            </div>
             <Field label="Describe the Problem (optional)">
               <textarea
                 style={{ ...inputStyle, minHeight: 90, resize: 'vertical' }}
@@ -138,7 +179,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
 
         <Card>
           <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 6 }}>Photos (optional)</div>
-          <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>A photo of the problem helps us prepare before we arrive.</p>
+          <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>A photo helps us prepare. Up to 5 images, maximum 5 MB each.</p>
           <input
             ref={cameraRef}
             type="file"
@@ -164,11 +205,13 @@ export function Book({ go }: { go: (tab: string) => void }) {
             </ActionButton>
           </div>
           {photos.length > 0 && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {photos.map((p) => (
-                <span key={p.name} style={{ fontSize: 12, background: 'var(--neutral-100)', padding: '4px 10px', borderRadius: 999, color: 'var(--neutral-600)' }}>
-                  {p.name.length > 24 ? p.name.slice(0, 22) + '…' : p.name}
-                </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: 10, marginTop: 14 }}>
+              {photos.map((p, index) => (
+                <div key={`${p.name}-${p.size}-${index}`} style={{ position: 'relative', minWidth: 0 }}>
+                  <img src={photoUrls[index]} alt={`Selected attachment ${index + 1}`} style={{ width: '100%', height: 84, objectFit: 'cover', borderRadius: 10, background: 'var(--neutral-100)' }} />
+                  <button type="button" aria-label={`Remove ${p.name}`} onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))} style={{ position: 'absolute', top: 4, right: 4, border: 0, borderRadius: 999, width: 24, height: 24, background: '#111827', color: '#fff', cursor: 'pointer' }}>×</button>
+                  <div style={{ fontSize: 11, color: 'var(--neutral-600)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 4 }}>{p.name}</div>
+                </div>
               ))}
             </div>
           )}
@@ -206,7 +249,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
   )
 }
 
-const inputStyle: React.CSSProperties = {
+const hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }\n\nconst inputStyle: React.CSSProperties = {
   width: '100%',
   padding: '12px 14px',
   borderRadius: 'var(--radius-md)',
@@ -230,7 +273,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 async function ensureRequestRow(args: {
   fields: Record<string, unknown>
   photos: File[]
-}): Promise<{ id: string; reference: string }> {
+}): Promise<{ id: string; reference: string; photosFailed: boolean }> {
   const { fields, photos } = args
   const newToken = randomToken(48)
   const reference = `BO-${randomToken(8).toUpperCase()}`
@@ -257,6 +300,7 @@ async function ensureRequestRow(args: {
 
   storeRequest(newToken, { id: created.id, reference: created.reference })
 
+  let photosFailed = false
   if (photos.length > 0) {
     try {
       const paths = await uploadPhotos(created.id, photos)
@@ -264,13 +308,14 @@ async function ensureRequestRow(args: {
         .from('service_requests')
         .update({ photo_paths: paths })
         .eq('id', created.id)
-      if (photoError) console.warn('Customer request was saved, but photos could not be attached.', photoError)
+      if (photoError) { photosFailed = true; console.warn('Customer request was saved, but photos could not be attached.', photoError) }
     } catch (photoError) {
+      photosFailed = true
       console.warn('Customer request was saved, but photos could not be uploaded.', photoError)
     }
   }
 
-  return { id: created.id, reference: created.reference }
+  return { id: created.id, reference: created.reference, photosFailed }
 }
 
 function randomToken(length: number): string {
@@ -283,7 +328,7 @@ function randomToken(length: number): string {
   return out
 }
 
-function ConfirmScreen({ reference, onTrack, onHome }: { reference: string; onTrack: () => void; onHome: () => void }) {
+function ConfirmScreen({ reference, photosFailed, onTrack, onHome }: { reference: string; photosFailed: boolean; onTrack: () => void; onHome: () => void }) {
   return (
     <Screen>
       <div style={{ padding: '60px 20px', textAlign: 'center', animation: 'bo-fade-up 0.4s ease both' }}>
@@ -310,9 +355,11 @@ function ConfirmScreen({ reference, onTrack, onHome }: { reference: string; onTr
           <br />
           <span style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 22, color: 'var(--navy-900)', letterSpacing: '0.04em' }}>{reference}</span>
         </p>
-        <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 28 }}>
-          Keep this reference to track your request. We will confirm and assign an electrician soon.
+        <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 14 }}>
+          Keep this reference to track your request. Our team will contact you to confirm availability and next steps.
         </p>
+        {photosFailed && <p role="status" style={{ color: 'var(--error)', background: 'rgba(220,38,38,0.08)', padding: 12, borderRadius: 10, fontSize: 13, marginBottom: 18 }}>Your request was received, but some photos could not be uploaded. You can share them with our team in Messages.</p>}
+        <p style={{ color: 'var(--text-body)', fontSize: 12, marginBottom: 24 }}>Preferred dates and times are requests only and are subject to confirmation.</p>
         <div style={{ display: 'grid', gap: 12, maxWidth: 340, margin: '0 auto' }}>
           <ActionButton size="lg" full onClick={onTrack}>Track My Request</ActionButton>
           <ActionButton variant="outline" size="lg" full onClick={onHome}>Back to Home</ActionButton>
