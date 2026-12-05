@@ -29,7 +29,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
     ;(async () => {
       const { data, error } = await supabase
         .from('service_requests')
-        .select('id, reference, service, status, electrician_name, created_at, customer_lat, customer_lng')
+        .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
         .eq('id', stored.id)
         .maybeSingle()
       if (error || !data) {
@@ -42,24 +42,23 @@ export function Track({ go }: { go: (tab: string) => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // keep status, electrician and progress live as the business updates the job
+  // Refresh request status and assignment periodically. Customer access is
+  // token-scoped through PostgREST; polling avoids unauthorised Realtime feeds.
   const requestId = request?.id
   useEffect(() => {
     if (!requestId) return
-    const channel = supabase
-      .channel(`request-${requestId}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'service_requests', filter: `id=eq.${requestId}` },
-        (payload) => {
-          const row = payload.new as RequestRow
-          setRequest((prev) => (prev ? { ...prev, ...row } : row))
-        }
-      )
-      .subscribe()
-    return () => {
-      void supabase.removeChannel(channel)
+    let active = true
+    const refresh = async () => {
+      const { data, error } = await supabase
+        .from('service_requests')
+        .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
+        .eq('id', requestId)
+        .maybeSingle()
+      if (!active || error || !data) return
+      setRequest(data as RequestRow)
     }
+    const timer = window.setInterval(() => { void refresh() }, 10000)
+    return () => { active = false; window.clearInterval(timer) }
   }, [requestId])
 
   if (loading) {
@@ -232,7 +231,6 @@ function LiveMapCard({ request }: { request: RequestRow }) {
   const [mapError, setMapError] = useState(false)
 
   useEffect(() => {
-    let channel: ReturnType<typeof supabase.channel> | null = null
     let timer: ReturnType<typeof setInterval> | null = null
 
     async function fetchLocation() {
@@ -256,18 +254,10 @@ function LiveMapCard({ request }: { request: RequestRow }) {
       setMapError(false)
     }
 
-    fetchLocation()
-    channel = supabase
-      .channel(`elec-loc-${request.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'electrician_locations', filter: `request_id=eq.${request.id}` },
-        () => { void fetchLocation() }
-      )
-      .subscribe()
+    void fetchLocation()
+    timer = window.setInterval(() => { void fetchLocation() }, 10000)
 
     return () => {
-      if (channel) void supabase.removeChannel(channel)
       if (timer) clearInterval(timer)
     }
   }, [request.id])
