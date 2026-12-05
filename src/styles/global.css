@@ -458,3 +458,36 @@ button { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .customer-nav-item { transition: none; }
 }
+
+
+/* Reassurance strip directly below the homepage hero */
+.service-promise {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  padding: 13px 13px 14px;
+  border-bottom: 1px solid var(--neutral-200);
+  background: #fff;
+}
+.service-promise-item { display: flex; min-width: 0; align-items: flex-start; gap: 7px; }
+.service-promise-mark {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  border-radius: 8px;
+  background: linear-gradient(135deg,#e8f1ff,#e2fbff);
+  color: var(--blue-500);
+  font: 800 9px 'Space Grotesk',sans-serif;
+}
+.service-promise-copy { display: grid; min-width: 0; gap: 2px; }
+.service-promise-copy strong { color: var(--navy-900); font: 700 10px/1.2 'Space Grotesk',sans-serif; }
+.service-promise-copy small { color: var(--neutral-500); font-size: 8px; line-height: 1.35; }
+@media (max-width: 360px) {
+  .service-promise { padding-left: 9px; padding-right: 9px; gap: 4px; }
+  .service-promise-item { gap: 5px; }
+  .service-promise-mark { width: 21px; height: 21px; flex-basis: 21px; }
+  .service-promise-copy strong { font-size: 9px; }
+  .service-promise-copy small { font-size: 7px; }
+}
