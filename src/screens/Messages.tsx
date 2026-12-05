@@ -140,6 +140,8 @@ export function Messages({ go }: { go: (tab: string) => void }) {
         <div ref={bottomRef} />
       </div>
 
+      {error && !loading && <div style={{ margin: '8px 20px', padding: 10, borderRadius: 10, background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>Messages could not be sent or refreshed. Please try again.</div>}
+
       <div
         style={{
           position: 'fixed',
