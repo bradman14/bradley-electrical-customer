@@ -109,6 +109,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
           </div>
         </Card>
 
+        <div style={{ padding: '0 2px' }}><p style={{ color: 'var(--text-body)', fontSize: 12, lineHeight: 1.5 }}>Your request status refreshes automatically. Electrician location appears here only when the assigned team member enables live sharing.</p></div>
         <LiveMapCard request={request} />
 
         <Card>
@@ -136,9 +137,9 @@ function EmptyTrack({ go }: { go: (tab: string) => void }) {
   return (
     <div style={{ padding: '60px 24px', textAlign: 'center', animation: 'bo-fade-up 0.35s ease both' }}>
       <div style={{ fontSize: 48, marginBottom: 16 }}>📋</div>
-      <h2 style={{ fontSize: 22, marginBottom: 8 }}>No Active Request</h2>
+      <h2 style={{ fontSize: 22, marginBottom: 8 }}>No Request to Track Yet</h2>
       <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 24 }}>
-        When you submit a service request, you can track its progress here from start to finish.
+        After you submit a service request, its latest status and any available live location will appear here.
       </p>
       <ActionButton onClick={() => go('book')}>Request a Service</ActionButton>
     </div>
@@ -161,7 +162,7 @@ function StatusTimeline({ status }: { status: StatusKey }) {
       <div style={{ textAlign: 'center', padding: '16px 0' }}>
         <StatusPill tone="error">Request Cancelled</StatusPill>
         <p style={{ fontSize: 13, color: 'var(--text-body)', marginTop: 10 }}>
-          This request was cancelled. Contact us if you have any questions.
+          This request is marked as cancelled. Contact our team if you need help with a new booking.
         </p>
       </div>
     )
@@ -266,7 +267,7 @@ function LiveMapCard({ request }: { request: RequestRow }) {
   return (
     <Card style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--neutral-200)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15 }}>Live Electrician Location</div>
+        <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15 }}>Electrician Location</div>
         {hasFix && <StatusPill tone="success">Live</StatusPill>}
       </div>
       <div style={{ position: 'relative', height: 260 }}>
@@ -282,8 +283,8 @@ function LiveMapCard({ request }: { request: RequestRow }) {
               {mapError
                 ? 'We could not load location sharing right now. Please try again shortly.'
                 : sharing
-                  ? 'Waiting for your electrician to start sharing their location.'
-                  : 'Your electrician has stopped sharing their location for this job.'}
+                  ? 'Live location will appear here after an electrician is assigned and starts sharing their location.'
+                  : 'Location sharing is currently paused. You can still contact our team through Messages.'}
             </p>
           </div>
         )}
