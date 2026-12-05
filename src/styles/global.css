@@ -265,3 +265,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--neutral-500) !important;
   font-size: 11px !important;
 }
+
+
+/* Customer experience refinements */
+.quick-service-card { border-radius: 18px; }
+.quick-service-card:focus-visible { outline: 3px solid var(--cyan-accent); outline-offset: 3px; }
+input, select, textarea { color: var(--navy-900); }
+input::placeholder, textarea::placeholder { color: var(--neutral-400); }
+button { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 380px) {
+  .quick-service-card { min-height: 138px; padding: 13px 11px; }
+}
