@@ -62,3 +62,4 @@ deploying. The private Power Pilot application is deployed separately.
 
 For Android, `npm run build:android` builds the web app and syncs it into
 Capacitor. Keep Android signing credentials and generated keystores private.
+Customer App deployment update
