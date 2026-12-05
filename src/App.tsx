@@ -262,7 +262,7 @@ export default function App() {
           borderTop: '1px solid rgba(255,255,255,0.08)',
           display: 'flex',
           justifyContent: 'space-around',
-          padding: '10px 0 max(10px, env(safe-area-inset-bottom))',
+          padding: '9px 0 max(12px, env(safe-area-inset-bottom))',
           zIndex: 50,
         }}
       >
@@ -290,7 +290,7 @@ export default function App() {
                 position: 'relative',
               }}
             >
-              <span style={{ fontSize: 18 }}>{t.icon}</span>
+              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.1 }}>{t.icon}</span>
               {t.label}
               {t.id === 'messages' && unread && (
                 <span style={{ position: 'absolute', top: 2, right: 6, width: 8, height: 8, borderRadius: 999, background: 'var(--cyan-accent)' }} />
