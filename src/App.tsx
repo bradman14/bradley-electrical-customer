@@ -15,9 +15,9 @@ const TABS = [
   { id: 'home', label: 'Home', icon: '⌂' },
   { id: 'services', label: 'Services', icon: '⚙' },
   { id: 'book', label: 'Book', icon: '＋' },
-  { id: 'track', label: 'Track', icon: '📍' },
-  { id: 'messages', label: 'Messages', icon: '💬' },
-  { id: 'account', label: 'Account', icon: '◉' },
+  { id: 'track', label: 'Track', icon: '◎' },
+  { id: 'messages', label: 'Messages', icon: '▤' },
+  { id: 'account', label: 'Account', icon: '◌' },
 ]
 
 type InstallPromptEvent = Event & {
@@ -251,53 +251,21 @@ export default function App() {
         </Suspense>
       </main>
 
-      <nav
-        aria-label="Main navigation"
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          width: '100%',
-          maxWidth: 560,
-          background: 'rgba(8,20,38,0.97)',
-          backdropFilter: 'blur(10px)',
-          borderTop: '1px solid rgba(255,255,255,0.08)',
-          display: 'flex',
-          justifyContent: 'space-around',
-          padding: '9px 0 max(12px, env(safe-area-inset-bottom))',
-          zIndex: 50,
-        }}
-      >
+      <nav className="customer-bottom-nav" aria-label="Main navigation">
         {TABS.map((t) => {
           const active = tab === t.id
           return (
             <button
               key={t.id}
+              className={`customer-nav-item${active ? ' is-active' : ''}`}
               onClick={() => go(t.id)}
               aria-current={active ? 'page' : undefined}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 2,
-                color: active ? 'var(--blue-400)' : 'rgba(255,255,255,0.55)',
-                fontSize: 11,
-                fontWeight: active ? 700 : 500,
-                padding: '4px 12px',
-                borderRadius: 12,
-                transition: 'color 0.18s ease',
-                position: 'relative',
-              }}
+              aria-label={t.label}
+              type="button"
             >
-              <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1.1 }}>{t.icon}</span>
-              {t.label}
-              {t.id === 'messages' && unread && (
-                <span style={{ position: 'absolute', top: 2, right: 6, width: 8, height: 8, borderRadius: 999, background: 'var(--cyan-accent)' }} />
-              )}
+              <span className="customer-nav-icon" aria-hidden="true">{t.icon}</span>
+              <span className="customer-nav-label">{t.label}</span>
+              {t.id === 'messages' && unread && <span className="customer-nav-unread" aria-label="Unread message" />}
             </button>
           )
         })}
