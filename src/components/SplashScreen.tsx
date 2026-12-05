@@ -1,4 +1,4 @@
-export function SplashScreen({ onComplete }: { onComplete: () => void }) {
+export function SplashScreen() {
   return (
     <div className="bo-splash" role="status" aria-label="B.O Electrical Solutions loading">
       <style>{`
