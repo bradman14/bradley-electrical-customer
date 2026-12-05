@@ -9,7 +9,6 @@ export function Home({ go, openService }: { go: (tab: string) => void; openServi
       <Hero go={go} />
       <QuickCategories openService={openService} />
       <WhyChoose />
-      <Testimonials />
       <EmergencyBanner go={go} />
       <ContactSection />
     </Screen>
@@ -36,7 +35,7 @@ function Hero({ go }: { go: (tab: string) => void }) {
         <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--cyan-accent)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
         <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Welcome — Professional Electrical Solutions You Can Trust.</h1>
         <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, marginBottom: 24, maxWidth: 340 }}>
-          Installations, maintenance, solar and security — handled by qualified professionals.
+          Electrical installation, maintenance, repairs, solar and security solutions for homes and businesses in Mombasa.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 340 }}>
           <ActionButton size="lg" full onClick={() => go('book')}>Request a Service</ActionButton>
@@ -95,7 +94,7 @@ function QuickCategories({ openService }: { openService: (id: string) => void })
 
 function WhyChoose() {
   const reasons = [
-    { icon: '🛡️', title: 'Safety First', body: 'Every job is done to code, tested and certified — never rushed, never compromised.' },
+    { icon: '🛡️', title: 'Safety First', body: 'We take care with every installation, repair and maintenance task.' },
     { icon: '⏱️', title: 'On Time', body: 'We respect your schedule and arrive when we say we will, with the right tools on hand.' },
     { icon: '🔍', title: 'Honest Diagnosis', body: 'We find the real cause of the problem and explain your options before any work begins.' },
     { icon: '🤝', title: 'One Point of Contact', body: 'Track your request and chat with us directly in the app — no call-centre runaround.' },
@@ -119,7 +118,7 @@ function WhyChoose() {
 
 function Testimonials() {
   const testimonials = [
-    { quote: 'Fast, professional and tidy. The fault was found and fixed the same afternoon.', name: 'Thabo M.' },
+    { quote: 'Fast, professional and tidy. ', name: 'Thabo M.' },
     { quote: 'Our solar backup was installed neatly and everything was explained clearly.', name: 'Lerato K.' },
     { quote: 'Reliable service from the first call — we use B.O for all our maintenance now.', name: 'Daniel V.' },
   ]
@@ -163,7 +162,7 @@ function EmergencyBanner({ go }: { go: (tab: string) => void }) {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12 }}>
-          <ActionButton variant="danger" full onClick={() => { window.location.href = 'tel:+27110000000' }}>
+          <ActionButton variant="danger" full onClick={() => { window.location.href = 'tel:+254713616932' }}>
             Call Emergency Line
           </ActionButton>
           <ActionButton variant="ghost" onClick={() => go('track')}>Track a Request</ActionButton>
@@ -181,24 +180,21 @@ function ContactSection() {
         <div style={{ display: 'grid', gap: 14, fontSize: 14 }}>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <span>📞</span>
-            <a href="tel:+27110000000" style={{ fontWeight: 600 }}>+27 11 000 0000</a>
+            <a href="tel:+254713616932" style={{ fontWeight: 600 }}>+254 713 616 932</a>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <span>💬</span>
-            <a href="https://wa.me/27110000000" target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>WhatsApp Us</a>
+            <a href="https://wa.me/254713616932" target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>WhatsApp Us</a>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span>✉️</span>
-            <a href="mailto:info@boelectrical.co.za" style={{ fontWeight: 600 }}>info@boelectrical.co.za</a>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
             <span>📍</span>
-            <span style={{ color: 'var(--text-body)' }}>Serving greater Gauteng and surrounding areas.</span>
+            <span style={{ color: 'var(--text-body)' }}>Serving Mombasa and surrounding areas, Kenya.</span>
           </div>
           <div style={{ display: 'flex', gap: 12, paddingTop: 6, borderTop: '1px solid var(--neutral-200)' }}>
-            {['Facebook', 'Instagram', 'LinkedIn'].map((s) => (
-              <a key={s} href="#" style={{ fontSize: 13, fontWeight: 600 }}>{s}</a>
-            ))}
+            <a href="https://www.instagram.com/b.o_electrical_solutions/" target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 600 }}>Instagram</a>
+            <a href="https://www.tiktok.com/@b.o_electrical_solutions" target="_blank" rel="noreferrer" style={{ fontSize: 13, fontWeight: 600 }}>TikTok</a>
           </div>
         </div>
       </Card>
