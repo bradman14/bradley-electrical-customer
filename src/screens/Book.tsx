@@ -3,7 +3,7 @@ import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
-import { getStoredToken, getStoredRequest, storeRequest, uploadPhotos } from '../lib/session'
+import { storeRequest, uploadPhotos } from '../lib/session'
 import { supabase } from '../lib/supabase'
 
 type Submitted = {
@@ -51,31 +51,20 @@ export function Book({ go }: { go: (tab: string) => void }) {
     }
     setSaving(true)
     try {
-      const stored = getStoredRequest()
-      const existingToken = getStoredToken()
-      const requestId = await ensureRequestRow({
-        existingId: stored?.id ?? null,
-        token: existingToken,
+      const created = await ensureRequestRow({
         fields: {
           customer_name: name.trim(),
-          customer_phone: phone.trim(),
+          phone: phone.trim(),
           service,
           property_type: propertyType,
           location: location.trim(),
-          description: description.trim() || null,
-          customer_lat: gps?.lat ?? null,
-          customer_lng: gps?.lng ?? null,
+          problem: description.trim() || null,
+          latitude: gps?.lat ?? null,
+          longitude: gps?.lng ?? null,
         },
         photos,
       })
-      const { data, error: fetchErr } = await supabase
-        .from('service_requests')
-        .select('id, reference, access_token')
-        .eq('id', requestId)
-        .maybeSingle()
-      if (fetchErr || !data) throw fetchErr ?? new Error('Could not load your request')
-      storeRequest(data.access_token, { id: data.id, reference: data.reference })
-      setSubmitted({ reference: data.reference })
+      setSubmitted({ reference: created.reference })
       setStep('confirm')
     } catch {
       setError('We could not submit your request. Please check your connection and try again.')
@@ -211,45 +200,49 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 async function ensureRequestRow(args: {
-  existingId: string | null
-  token: string | null
   fields: Record<string, unknown>
   photos: File[]
-}): Promise<string> {
-  const { existingId, token, fields, photos } = args
-
-  if (existingId && token) {
-    const { data: updated, error: updErr } = await supabase
-      .from('service_requests')
-      .update({ ...fields, status: 'received' })
-      .eq('id', existingId)
-      .select('id')
-      .maybeSingle()
-    if (!updErr && updated) {
-      if (photos.length > 0) {
-        const paths = await uploadPhotos(existingId, photos)
-        await supabase.from('service_requests').update({ photo_paths: paths }).eq('id', existingId)
-      }
-      return existingId
-    }
-  }
-
+}): Promise<{ id: string; reference: string }> {
+  const { fields, photos } = args
   const newToken = randomToken(48)
+  const reference = `BO-${randomToken(8).toUpperCase()}`
+  const previousToken = localStorage.getItem('bo_access_token')
+
+  // INSERT ... RETURNING is also checked by the request SELECT policy, so
+  // attach the new token for this request and restore the previous one on error.
+  localStorage.setItem('bo_access_token', newToken)
   const { data: created, error: insErr } = await supabase
     .from('service_requests')
     .insert({
       access_token: newToken,
+      reference,
       ...fields,
     })
-    .select('id')
+    .select('id, reference')
     .single()
-  if (insErr || !created) throw insErr ?? new Error('insert failed')
+
+  if (insErr || !created) {
+    if (previousToken) localStorage.setItem('bo_access_token', previousToken)
+    else localStorage.removeItem('bo_access_token')
+    throw insErr ?? new Error('insert failed')
+  }
+
+  storeRequest(newToken, { id: created.id, reference: created.reference })
 
   if (photos.length > 0) {
-    const paths = await uploadPhotos(created.id, photos)
-    await supabase.from('service_requests').update({ photo_paths: paths }).eq('id', created.id)
+    try {
+      const paths = await uploadPhotos(created.id, photos)
+      const { error: photoError } = await supabase
+        .from('service_requests')
+        .update({ photo_paths: paths })
+        .eq('id', created.id)
+      if (photoError) console.warn('Customer request was saved, but photos could not be attached.', photoError)
+    } catch (photoError) {
+      console.warn('Customer request was saved, but photos could not be uploaded.', photoError)
+    }
   }
-  return created.id
+
+  return { id: created.id, reference: created.reference }
 }
 
 function randomToken(length: number): string {

@@ -36,6 +36,7 @@ export function storeRequest(token: string, request: StoredRequest) {
 }
 
 export function clearStoredRequest() {
+  localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(REQUEST_KEY)
   localStorage.removeItem(REFERENCE_KEY)
 }
