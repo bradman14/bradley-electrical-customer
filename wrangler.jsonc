@@ -1,0 +1,11 @@
+{
+  // Standard Vite SPA on Cloudflare Workers (no Cloudflare Vite plugin).
+  // Assets must come from the Vite build output so /assets/*.js is real JS,
+  // not a fallback copy of index.html.
+  "name": "bradley-electrical",
+  "compatibility_date": "2026-11-07",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
