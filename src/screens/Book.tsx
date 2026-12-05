@@ -67,7 +67,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
   async function submit() {
     setError(null)
     if (!name.trim() || !phone.trim() || !location.trim()) {
-      setError('Please fill in your name, phone number and location.')
+      setError('Please add your name, a valid phone number and your service location.')
       return
     }
     const digits = phone.replace(/\D/g, '')
@@ -120,7 +120,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
       <div style={{ padding: '24px 20px 8px' }}>
         <h1 style={{ fontSize: 26 }}>Request a Service</h1>
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginTop: 6 }}>
-          Tell us what you need — we will confirm and assign an electrician.
+          Share a few details below. Our team will review your request and contact you to confirm availability.
         </p>
       </div>
       <div style={{ padding: '16px 20px', display: 'grid', gap: 16 }}>
@@ -155,7 +155,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
             </Field>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <Field label="Preferred Date (optional)">
-                <input style={inputStyle} type="date" min={new Date().toISOString().slice(0, 10)} value={appointmentDate} onChange={(e) => setAppointmentDate(e.target.value)} />
+                <input style={inputStyle} type="date" min={localDateString()} value={appointmentDate} onChange={(e) => setAppointmentDate(e.target.value)} />
               </Field>
               <Field label="Preferred Time (optional)">
                 <select style={inputStyle} value={appointmentTime} onChange={(e) => setAppointmentTime(e.target.value)}>
@@ -249,7 +249,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
   )
 }
 
-const hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }
+function localDateString() {\n  const now = new Date()\n  const offset = now.getTimezoneOffset() * 60000\n  return new Date(now.getTime() - offset).toISOString().slice(0, 10)\n}\n\nconst hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -360,7 +360,7 @@ function ConfirmScreen({ reference, photosFailed, onTrack, onHome }: { reference
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 14 }}>
           Keep this reference to track your request. Our team will contact you to confirm availability and next steps.
         </p>
-        {photosFailed && <p role="status" style={{ color: 'var(--error)', background: 'rgba(220,38,38,0.08)', padding: 12, borderRadius: 10, fontSize: 13, marginBottom: 18 }}>Your request was received, but some photos could not be uploaded. You can share them with our team in Messages.</p>}
+        {photosFailed && <p role="status" style={{ color: 'var(--error)', background: 'rgba(220,38,38,0.08)', padding: 12, borderRadius: 10, fontSize: 13, marginBottom: 18 }}>Your request was received, but some photos could not be attached. Please send them to our team on WhatsApp.</p>}
         <p style={{ color: 'var(--text-body)', fontSize: 12, marginBottom: 24 }}>Preferred dates and times are requests only and are subject to confirmation.</p>
         <div style={{ display: 'grid', gap: 12, maxWidth: 340, margin: '0 auto' }}>
           <ActionButton size="lg" full onClick={onTrack}>Track My Request</ActionButton>
