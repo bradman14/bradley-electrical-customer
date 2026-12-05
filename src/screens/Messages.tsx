@@ -30,6 +30,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
     let active = true
 
     async function load() {
+      if (document.visibilityState !== 'visible') return
       const { data, error: err } = await supabase
         .from('request_messages')
         .select('id, sender, body, created_at')
@@ -48,7 +49,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
     }
 
     void load()
-    const timer = window.setInterval(() => { void load() }, 5000)
+    const timer = window.setInterval(() => { void load() }, 15000)
     return () => {
       active = false
       window.clearInterval(timer)
