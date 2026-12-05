@@ -18,7 +18,15 @@ const TABS = [
   { id: 'messages', label: 'Messages', icon: '💬' },
 ]
 
-const APK_DOWNLOAD_URL = (import.meta as ImportMeta & { env: Record<string, string | undefined> }).env.VITE_ANDROID_APK_URL
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
+
+function isAppInstalled() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+}
 
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return
@@ -33,6 +41,10 @@ export default function App() {
   const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
   const [showInstallInfo, setShowInstallInfo] = useState(false)
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [appInstalled, setAppInstalled] = useState(false)
+  const [installTitle, setInstallTitle] = useState('Install B.O Electrical')
+  const [installHelp, setInstallHelp] = useState('')
   const seenMessages = useRef(0)
 
   useEffect(() => {
@@ -52,18 +64,66 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  function installApp() {
-    if (APK_DOWNLOAD_URL) {
-      window.location.assign(APK_DOWNLOAD_URL)
+  async function installApp() {
+    if (appInstalled || isAppInstalled()) {
+      setInstallTitle('B.O Electrical is installed')
+      setInstallHelp('You are already using the installed app. Find the B.O Electrical icon on your home screen to open it again.')
+      setShowInstallInfo(true)
       return
+    }
+
+    if (installPrompt) {
+      try {
+        await installPrompt.prompt()
+        const choice = await installPrompt.userChoice
+        setInstallPrompt(null)
+        if (choice.outcome === 'accepted') {
+          setShowInstallInfo(false)
+          return
+        }
+      } catch {
+        // If the browser cannot show its install prompt, display manual steps.
+      }
+    }
+
+    const userAgent = navigator.userAgent
+    const isIOS = /iPad|iPhone|iPod/.test(userAgent)
+    const isAndroid = /Android/.test(userAgent)
+    setInstallTitle('Install B.O Electrical')
+    if (isIOS) {
+      setInstallHelp('On your iPhone or iPad, open this page in Safari, tap the Share button, choose “Add to Home Screen”, then tap Add.')
+    } else if (isAndroid) {
+      setInstallHelp('In Chrome, tap the three-dot menu (⋮), choose “Install app” or “Add to Home screen”, then confirm. If you do not see the option, reload this page and try again.')
+    } else {
+      setInstallHelp('Open this website in Chrome, Edge, or Safari. Use the browser menu and choose “Install app” or “Add to Home Screen” when available.')
     }
     setShowInstallInfo(true)
   }
 
   useEffect(() => {
+    setAppInstalled(isAppInstalled())
+
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as InstallPromptEvent)
+    }
+    const onAppInstalled = () => {
+      setAppInstalled(true)
+      setInstallPrompt(null)
+      setShowInstallInfo(false)
+    }
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+    window.addEventListener('appinstalled', onAppInstalled)
     registerServiceWorker()
+
     const stored = getStoredRequest()
-    if (!stored || !getStoredToken()) return
+    if (!stored || !getStoredToken()) {
+      return () => {
+        window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+        window.removeEventListener('appinstalled', onAppInstalled)
+      }
+    }
 
     let active = true
     let timer: number | undefined
@@ -97,6 +157,8 @@ export default function App() {
       active = false
       stop()
       document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
+      window.removeEventListener('appinstalled', onAppInstalled)
     }
   }, [])
 
@@ -130,8 +192,8 @@ export default function App() {
             <div style={{ fontSize: 8, letterSpacing: '0.12em', color: 'var(--blue-300)', whiteSpace: 'nowrap' }}>POWERING THE NEXT GENERATION</div>
           </div>
         </button>
-        <button type="button" onClick={installApp} className="install-app-button" aria-label="Install the B.O Electrical Android app">
-          <span aria-hidden="true">↓</span> Install App
+        <button type="button" onClick={installApp} className="install-app-button" aria-label="Install B.O Electrical Solutions on this device">
+          <span aria-hidden="true">{appInstalled ? '✓' : '↓'}</span> {appInstalled ? 'Installed' : 'Install App'}
         </button>
       </header>
 
@@ -139,10 +201,10 @@ export default function App() {
         <div className="install-dialog-backdrop" role="presentation" onClick={() => setShowInstallInfo(false)}>
           <section className="install-dialog" role="dialog" aria-modal="true" aria-labelledby="install-dialog-title" onClick={(event) => event.stopPropagation()}>
             <div className="install-dialog-icon" aria-hidden="true">📲</div>
-            <h2 id="install-dialog-title">B.O Android App</h2>
-            <p>We're preparing the official signed Android installer and checking it before release. The APK download will appear here as soon as it is ready.</p>
-            <p className="install-dialog-note">For now, you can continue using the secure web app. You don't need to install anything to book or track a service.</p>
-            <button type="button" className="install-dialog-close" onClick={() => setShowInstallInfo(false)}>Continue to Web App</button>
+            <h2 id="install-dialog-title">{installTitle}</h2>
+            <p>{installHelp}</p>
+            <p className="install-dialog-note">Once installed, B.O Electrical opens from your home screen in its own app window. Your account and service information remain connected to the same secure online service.</p>
+            <button type="button" className="install-dialog-close" onClick={() => setShowInstallInfo(false)}>Got it</button>
           </section>
         </div>
       )}
