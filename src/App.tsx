@@ -24,9 +24,7 @@ function registerServiceWorker() {
 }
 
 export default function App() {
-  const [showSplash, setShowSplash] = useState(() => {
-    try { return !sessionStorage.getItem('bo_splash_seen') } catch { return false }
-  })
+  const [showSplash, setShowSplash] = useState(true)
   const [tab, setTab] = useState('home')
   const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
@@ -34,8 +32,7 @@ export default function App() {
 
   useEffect(() => {
     if (!showSplash) return
-    try { sessionStorage.setItem('bo_splash_seen', '1') } catch { /* storage unavailable */ }
-    const timer = window.setTimeout(() => setShowSplash(false), 4000)
+    const timer = window.setTimeout(() => setShowSplash(false), 2800)
     return () => window.clearTimeout(timer)
   }, [showSplash])
 
