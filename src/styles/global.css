@@ -378,3 +378,83 @@ button { -webkit-tap-highlight-color: transparent; }
   .account-quick-tile { padding: 11px 8px; }
   .account-quick-tile strong { font-size: 10px; }
 }
+
+
+/* Refined customer navigation */
+.customer-bottom-nav {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
+  max-width: 560px;
+  padding: 8px 5px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(255,255,255,.09);
+  background: rgba(5, 16, 31, .97);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.customer-nav-item {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 51px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px 3px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(230,239,250,.58);
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, transform .18s ease;
+}
+.customer-nav-item:active { transform: scale(.94); }
+.customer-nav-item.is-active {
+  color: #8cc8ff;
+  background: linear-gradient(180deg, rgba(47,125,246,.18), rgba(47,125,246,.055));
+}
+.customer-nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  width: 22px;
+  height: 2px;
+  border-radius: 0 0 4px 4px;
+  background: #4a94ff;
+  box-shadow: 0 0 12px rgba(74,148,255,.65);
+}
+.customer-nav-icon {
+  display: grid;
+  place-items: center;
+  min-height: 22px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+}
+.customer-nav-label { font-size: 9px; font-weight: 650; letter-spacing: .01em; white-space: nowrap; }
+.customer-nav-unread {
+  position: absolute;
+  top: 3px;
+  right: calc(50% - 17px);
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--navy-950);
+  border-radius: 50%;
+  background: var(--cyan-accent);
+  box-shadow: 0 0 9px rgba(34,211,238,.55);
+}
+@media (max-width: 360px) {
+  .customer-bottom-nav { padding-left: 2px; padding-right: 2px; }
+  .customer-nav-label { font-size: 8px; }
+  .customer-nav-icon { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .customer-nav-item { transition: none; }
+}
