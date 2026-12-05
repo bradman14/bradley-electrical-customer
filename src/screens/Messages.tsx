@@ -143,7 +143,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
         <div ref={bottomRef} />
       </div>
 
-      {error && !loading && <div style={{ margin: '8px 20px', padding: 10, borderRadius: 10, background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>Messages could not be sent or refreshed. Please try again.</div>}
+      {error && !loading && <div style={{ margin: '8px 20px', padding: 10, borderRadius: 10, background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>We couldn’t send or refresh your messages. Check your connection and try again.</div>}
 
       <div
         style={{
@@ -164,7 +164,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void send() }}
           aria-label="Write a message to B.O Electrical Solutions"
-          placeholder="Message the B.O team…"
+          placeholder="Write a message…"
           maxLength={2000}
           style={{
             flex: 1,
