@@ -90,7 +90,8 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
   const [notice, setNotice] = useState('')
   const [email, setEmail] = useState('')
   const [sendingLink, setSendingLink] = useState(false)
-  const [linkSent, setLinkSent] = useState(false)
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState('')
   const [authError, setAuthError] = useState('')
 
   useEffect(() => {
@@ -100,7 +101,8 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
     })
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
-      setLinkSent(false)
+      setCodeSent(false)
+      setCode('')
       setAuthError('')
     })
     return () => {
@@ -173,9 +175,10 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
 
   useEffect(() => { void loadAccount() }, [loadAccount])
 
-  async function sendSignInLink() {
+  async function sendSignInCode() {
     setAuthError('')
-    setLinkSent(false)
+    setCodeSent(false)
+    setCode('')
     const normalized = email.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
       setAuthError('Enter a valid email address.')
@@ -184,11 +187,24 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
     setSendingLink(true)
     const { error } = await supabase.auth.signInWithOtp({
       email: normalized,
-      options: { emailRedirectTo: window.location.origin, shouldCreateUser: true },
+      options: { shouldCreateUser: true },
     })
     setSendingLink(false)
     if (error) setAuthError(error.message)
-    else setLinkSent(true)
+    else setCodeSent(true)
+  }
+
+  async function verifySignInCode() {
+    setAuthError('')
+    const token = code.replace(/\s/g, '')
+    if (!/^\d{6}$/.test(token)) {
+      setAuthError('Enter the 6-digit code from your email.')
+      return
+    }
+    setSendingLink(true)
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'email' })
+    setSendingLink(false)
+    if (error) setAuthError(error.message)
   }
 
   async function signOut() {
@@ -253,10 +269,10 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
           ) : (
             <>
               <div className="account-panel-heading"><div><span className="account-kicker">ACCESS YOUR HISTORY</span><h2>Sign in to your customer account</h2></div><span className="account-lock">◇</span></div>
-              <p className="account-auth-description">Use your email to receive a secure, one-time sign-in link. Once signed in, your future bookings and documents can follow you to another device.</p>
+              <p className="account-auth-description">Use your email to receive a secure 6-digit sign-in code. No password is needed, and you can enter the code right here.</p>
               <label className="account-email-field">Email address<input style={inputStyle} type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
-              <ActionButton full disabled={sendingLink} onClick={() => void sendSignInLink()}>{sendingLink ? <Spinner size={16} color="#fff" /> : 'Email me a secure sign-in link'}</ActionButton>
-              {linkSent && <p role="status" className="account-auth-success">Sign-in link sent. Open the email and tap the link to return here and activate your account.</p>}
+              <ActionButton full disabled={sendingLink} onClick={() => void sendSignInCode()}>{sendingLink ? <Spinner size={16} color="#fff" /> : 'Send me a sign-in code'}</ActionButton>
+              {codeSent && <div className="account-code-entry"><p role="status" className="account-auth-success">We sent a 6-digit code to {email.trim().toLowerCase()}. Enter it below to sign in.</p><label className="account-email-field">Verification code<input style={{ ...inputStyle, letterSpacing: '.3em', textAlign: 'center', fontWeight: 800, fontSize: 20 }} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" /></label><ActionButton full disabled={sendingLink} onClick={() => void verifySignInCode()}>{sendingLink ? <Spinner size={16} color="#fff" /> : 'Verify code & sign in'}</ActionButton><button type="button" className="account-resend" disabled={sendingLink} onClick={() => void sendSignInCode()}>Send a new code</button></div>}
               {authError && <p role="alert" className="account-auth-error">{authError}</p>}
               <p className="account-footnote">No password needed. Your email must be verified before account records can be connected.</p>
             </>
