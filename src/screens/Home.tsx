@@ -8,6 +8,7 @@ export function Home({ go, openService }: { go: (tab: string) => void; openServi
     <Screen>
       <Hero go={go} />
       <QuickCategories openService={openService} />
+      <HowItWorks go={go} />
       <WhyChoose />
       <EmergencyBanner go={go} />
       <ContactSection />
@@ -36,7 +37,7 @@ function Hero({ go }: { go: (tab: string) => void }) {
         <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--cyan-accent)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
         <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Reliable Electrical Solutions for Homes & Businesses.</h1>
         <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, marginBottom: 24, maxWidth: 340 }}>
-          From a single electrical fault to a complete installation, get clear communication and practical support from a local Mombasa service team.
+          From electrical repairs to installations, solar and security systems, tell us what you need and we’ll guide you through the next steps.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 340 }}>
           <ActionButton size="lg" full onClick={() => go('book')}>Request a Service</ActionButton>
@@ -113,12 +114,43 @@ function QuickCategories({ openService }: { openService: (id: string) => void })
   )
 }
 
+function HowItWorks({ go }: { go: (tab: string) => void }) {
+  const steps = [
+    { number: '01', title: 'Tell us what you need', body: 'Choose a service, describe the issue and share your location.' },
+    { number: '02', title: 'We review your request', body: 'Our team checks the details and contacts you to discuss availability.' },
+    { number: '03', title: 'Agree on the next step', body: 'We confirm the visit, explain the work and keep you updated.' },
+  ]
+  return (
+    <section style={{ padding: '30px 20px 8px' }}>
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ color: 'var(--blue-500)', fontSize: 11, fontWeight: 800, letterSpacing: '.14em', marginBottom: 6 }}>A SIMPLE PROCESS</div>
+        <h2 style={{ fontSize: 20, marginBottom: 5 }}>Getting help is straightforward</h2>
+        <p style={{ color: 'var(--text-body)', fontSize: 13 }}>From your first request to the agreed service visit.</p>
+      </div>
+      <div style={{ display: 'grid', gap: 10 }}>
+        {steps.map((step) => (
+          <div key={step.number} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: 16, border: '1px solid var(--neutral-200)', borderRadius: 16, background: '#fff' }}>
+            <div style={{ width: 38, height: 38, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 12, background: 'linear-gradient(135deg, #e8f1ff, #e2fbff)', color: 'var(--blue-500)', fontFamily: 'Space Grotesk', fontWeight: 800, fontSize: 13 }}>{step.number}</div>
+            <div>
+              <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 14, marginBottom: 4 }}>{step.title}</div>
+              <p style={{ color: 'var(--text-body)', fontSize: 13, lineHeight: 1.5 }}>{step.body}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{ marginTop: 14 }}>
+        <ActionButton full onClick={() => go('book')}>Start a Service Request <span aria-hidden="true">→</span></ActionButton>
+      </div>
+    </section>
+  )
+}
+
 function WhyChoose() {
   const reasons = [
     { icon: '🛡️', title: 'Safety First', body: 'We take care with every installation, repair and maintenance task.' },
     { icon: '⏱️', title: 'On Time', body: 'We discuss availability and agree on a suitable visit time before work begins.' },
     { icon: '🔍', title: 'Honest Diagnosis', body: 'We find the real cause of the problem and explain your options before any work begins.' },
-    { icon: '🤝', title: 'One Point of Contact', body: 'Track your request and chat with us directly in the app — no call-centre runaround.' },
+    { icon: '🤝', title: 'One Point of Contact', body: 'Follow your request and send updates to our team from one place.' },
   ]
   return (
     <section style={{ padding: '32px 20px 8px' }}>
