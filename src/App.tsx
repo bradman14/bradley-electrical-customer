@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SplashScreen } from './components/SplashScreen'
 import { Home, Logo } from './screens/Home'
 import { Services } from './screens/Services'
 import { Book } from './screens/Book'
@@ -23,10 +24,20 @@ function registerServiceWorker() {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(() => {
+    try { return !sessionStorage.getItem('bo_splash_seen') } catch { return false }
+  })
   const [tab, setTab] = useState('home')
   const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
   const seenMessages = useRef(0)
+
+  useEffect(() => {
+    if (!showSplash) return
+    try { sessionStorage.setItem('bo_splash_seen', '1') } catch { /* storage unavailable */ }
+    const timer = window.setTimeout(() => setShowSplash(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [showSplash])
 
   function go(next: string) {
     setTab(next)
@@ -74,6 +85,7 @@ export default function App() {
 
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', minHeight: '100dvh', background: 'var(--bg-light)', position: 'relative' }}>
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       <header
         style={{
           position: 'sticky',
