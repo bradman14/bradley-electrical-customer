@@ -1,11 +1,4 @@
-import { useEffect } from 'react'
-
 export function SplashScreen({ onComplete }: { onComplete: () => void }) {
-  useEffect(() => {
-    const timer = window.setTimeout(onComplete, 4000)
-    return () => window.clearTimeout(timer)
-  }, [onComplete])
-
   return (
     <div className="bo-splash" role="status" aria-label="B.O Electrical Solutions loading">
       <style>{`
