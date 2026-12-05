@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
-import { Card, Screen } from '../components/layout'
+import { Screen } from '../components/layout'
 import { Spinner, StatusPill } from '../components/ui'
 import { STATUS_STAGES } from '../lib/services'
 import { getStoredRequest, getStoredToken } from '../lib/session'
