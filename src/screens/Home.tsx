@@ -116,27 +116,6 @@ function WhyChoose() {
   )
 }
 
-function Testimonials() {
-  const testimonials = [
-    { quote: 'Fast, professional and tidy. ', name: 'Thabo M.' },
-    { quote: 'Our solar backup was installed neatly and everything was explained clearly.', name: 'Lerato K.' },
-    { quote: 'Reliable service from the first call — we use B.O for all our maintenance now.', name: 'Daniel V.' },
-  ]
-  return (
-    <section style={{ padding: '32px 20px 8px' }}>
-      <h2 style={{ fontSize: 20, marginBottom: 18 }}>What Our Customers Say</h2>
-      <div style={{ display: 'grid', gap: 12 }}>
-        {testimonials.map((t) => (
-          <Card key={t.name} style={{ borderLeft: '3px solid var(--blue-500)' }}>
-            <p style={{ fontSize: 14, lineHeight: 1.55, marginBottom: 10 }}>"{t.quote}"</p>
-            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue-500)' }}>— {t.name}</div>
-          </Card>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function EmergencyBanner({ go }: { go: (tab: string) => void }) {
   return (
     <section style={{ padding: '32px 20px 8px' }}>
