@@ -25,7 +25,15 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [photos, setPhotos] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const galleryRef = useRef<HTMLInputElement>(null)
+
+  function addPhotos(event: React.ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.target.files ?? [])
+    if (selected.length) setPhotos((current) => [...current, ...selected])
+    // Allow selecting the same photo again if the customer removes/retries.
+    event.target.value = ''
+  }
 
   function requestGps() {
     if (!('geolocation' in navigator)) {
@@ -131,10 +139,30 @@ export function Book({ go }: { go: (tab: string) => void }) {
         <Card>
           <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 6 }}>Photos (optional)</div>
           <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>A photo of the problem helps us prepare before we arrive.</p>
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => setPhotos(Array.from(e.target.files ?? []))} />
-          <ActionButton variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
-            Choose Photos {photos.length > 0 ? `(${photos.length})` : ''}
-          </ActionButton>
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={addPhotos}
+          />
+          <input
+            ref={galleryRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={addPhotos}
+          />
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <ActionButton variant="outline" size="sm" onClick={() => cameraRef.current?.click()}>
+              Take Photo
+            </ActionButton>
+            <ActionButton variant="outline" size="sm" onClick={() => galleryRef.current?.click()}>
+              Choose from Gallery
+            </ActionButton>
+          </div>
           {photos.length > 0 && (
             <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
               {photos.map((p) => (
