@@ -325,8 +325,11 @@ function MiniMap({ electrician, customer }: { electrician: LatLng; customer: Lat
       if (!el || cancelled) return
       const bounds: [number, number][] = [[electrician.lat, electrician.lng]]
       if (customer) bounds.push([customer.lat, customer.lng])
-      const map = L.map(el, { zoomControl: false, attributionControl: false })
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map)
+      const map = L.map(el, { zoomControl: false })
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors',
+      }).addTo(map)
       if (customer) {
         map.fitBounds(L.latLngBounds(bounds).pad(0.35))
       } else {
