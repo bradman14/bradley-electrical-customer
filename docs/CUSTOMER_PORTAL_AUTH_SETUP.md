@@ -1,6 +1,6 @@
 # B.O Customer Portal — Authentication Setup
 
-The customer app now supports passwordless email sign-in. Customers receive a one-time sign-in link, then use the same account on another device.
+The customer app now supports passwordless email sign-in. Customers receive a 6-digit one-time email code, then use the same account on another device.
 
 ## 1. Configure the email verification template
 
@@ -27,8 +27,8 @@ Configure a custom SMTP provider under **Authentication → SMTP Settings** befo
 
 1. Open the customer app and choose **Account**.
 2. Enter an email address you can access.
-3. Request the secure sign-in link.
-4. Open the email and tap the link. It should return to the customer app.
+3. Request the secure sign-in code.
+4. Copy the 6-digit code from the email and enter it in the app.
 5. Confirm the account shows as signed in.
 6. Submit a test booking while signed in, then open the same app on another device and sign in with the same email. The booking should appear in the account history.
 
@@ -43,7 +43,7 @@ Use a test booking only when you are ready to create a real service request; do 
 
 ## 5. Deploy the customer app
 
-After the auth redirect is configured, deploy the latest `main` branch using the project's existing Wrangler deployment workflow:
+After the email template and SMTP settings are ready, deploy the latest `main` branch using the project's existing Wrangler deployment workflow:
 
 ```powershell
 npm install
