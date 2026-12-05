@@ -533,3 +533,7 @@ button { -webkit-tap-highlight-color: transparent; }
   .account-history-card, .account-document-card { padding: 11px; }
   .account-document-balance { flex-direction: column; }
 }
+
+.account-code-entry { display: grid; gap: 10px; margin-top: 12px; }
+.account-resend { justify-self: center; padding: 7px 10px; border: 0; background: transparent; color: var(--blue-500); font-size: 11px; font-weight: 700; cursor: pointer; }
+.account-resend:disabled { opacity: .5; cursor: wait; }
