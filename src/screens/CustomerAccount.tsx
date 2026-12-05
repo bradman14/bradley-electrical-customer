@@ -141,9 +141,9 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
         const latestRequest = rows[0]
         const current = readProfile()
         const nextProfile = {
-          name: current.name || firstCustomer?.full_name || latestRequest?.customer_name || '',
-          phone: current.phone || firstCustomer?.phone || latestRequest?.phone || '',
-          location: current.location || firstCustomer?.location || latestRequest?.location || '',
+          name: firstCustomer?.full_name || latestRequest?.customer_name || current.name || '',
+          phone: firstCustomer?.phone || latestRequest?.phone || current.phone || '',
+          location: firstCustomer?.location || latestRequest?.location || current.location || '',
         }
         setProfile(nextProfile)
         try { localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile)) } catch { /* local profile is optional */ }
