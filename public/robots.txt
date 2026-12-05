@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bradley-electrical-customer.bradleyodindo.workers.dev/sitemap.xml
