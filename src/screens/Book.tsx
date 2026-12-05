@@ -15,11 +15,11 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [step, setStep] = useState<'form' | 'confirm'>('form')
   const [submitted, setSubmitted] = useState<Submitted | null>(null)
 
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
+  const [name, setName] = useState(() => getSavedCustomerProfile().name)
+  const [phone, setPhone] = useState(() => getSavedCustomerProfile().phone)
   const [service, setService] = useState(SERVICES[0].name)
   const [propertyType, setPropertyType] = useState(PROPERTY_TYPES[0])
-  const [location, setLocation] = useState('')
+  const [location, setLocation] = useState(() => getSavedCustomerProfile().location)
   const [landmark, setLandmark] = useState('')
   const [appointmentDate, setAppointmentDate] = useState('')
   const [appointmentTime, setAppointmentTime] = useState('')
@@ -80,6 +80,9 @@ export function Book({ go }: { go: (tab: string) => void }) {
       setError('Please attach no more than 5 photos.')
       return
     }
+    try {
+      localStorage.setItem('bo_customer_profile_v1', JSON.stringify({ name: name.trim(), phone: normalizedPhone, location: location.trim() }))
+    } catch { /* Booking can continue if local profile storage is unavailable. */ }
     setSaving(true)
     try {
       const created = await ensureRequestRow({
@@ -247,6 +250,13 @@ export function Book({ go }: { go: (tab: string) => void }) {
       </div>
     </Screen>
   )
+}
+
+function getSavedCustomerProfile(): { name: string; phone: string; location: string } {
+  try {
+    const saved = localStorage.getItem('bo_customer_profile_v1')
+    return saved ? { name: '', phone: '', location: '', ...JSON.parse(saved) } : { name: '', phone: '', location: '' }
+  } catch { return { name: '', phone: '', location: '' } }
 }
 
 function localDateString() {
