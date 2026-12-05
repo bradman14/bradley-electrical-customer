@@ -41,6 +41,7 @@ export default function App() {
   const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
   const [showInstallInfo, setShowInstallInfo] = useState(false)
+  const [showInstallChoice, setShowInstallChoice] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [appInstalled, setAppInstalled] = useState(false)
   const [installTitle, setInstallTitle] = useState('Install B.O Electrical')
@@ -79,8 +80,10 @@ export default function App() {
         setInstallPrompt(null)
         if (choice.outcome === 'accepted') {
           setShowInstallInfo(false)
+          setShowInstallChoice(true)
           return
         }
+        return
       } catch {
         // If the browser cannot show its install prompt, display manual steps.
       }
@@ -111,6 +114,7 @@ export default function App() {
       setAppInstalled(true)
       setInstallPrompt(null)
       setShowInstallInfo(false)
+      setShowInstallChoice(true)
     }
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
@@ -196,6 +200,31 @@ export default function App() {
           <span aria-hidden="true">{appInstalled ? '✓' : '↓'}</span> {appInstalled ? 'Installed ✓' : 'Install Web App'}
         </button>
       </header>
+
+      {showInstallChoice && (
+        <div className="install-dialog-backdrop" role="presentation">
+          <section className="install-dialog install-success-dialog" role="dialog" aria-modal="true" aria-labelledby="install-success-title">
+            <div className="install-success-mark" aria-hidden="true">✓</div>
+            <p className="install-success-eyebrow">READY WHEN YOU ARE</p>
+            <h2 id="install-success-title">You're all set!</h2>
+            <p>B.O Electrical Solutions has been added to your device. How would you like to continue?</p>
+            <button
+              type="button"
+              className="install-dialog-close"
+              onClick={() => {
+                setShowInstallChoice(false)
+                window.location.assign('/')
+              }}
+            >
+              Continue to App <span aria-hidden="true">→</span>
+            </button>
+            <button type="button" className="install-dialog-secondary" onClick={() => setShowInstallChoice(false)}>
+              Continue Here
+            </button>
+            <p className="install-success-hint">You can also open B.O Electrical later from its new home-screen icon.</p>
+          </section>
+        </div>
+      )}
 
       {showInstallInfo && (
         <div className="install-dialog-backdrop" role="presentation" onClick={() => setShowInstallInfo(false)}>
