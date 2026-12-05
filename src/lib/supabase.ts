@@ -7,7 +7,17 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Supabase configuration missing')
 }
 
+// Customer access is limited to the request whose secret token is stored on
+// this device. The database validates this header with row-level security.
+const tokenAwareFetch: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('bo_access_token') : null
+  if (token) headers.set('bo_access_token', token)
+  return fetch(input, { ...init, headers })
+}
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: tokenAwareFetch },
   realtime: { params: { eventsPerSecond: 5 } },
 })
 
