@@ -249,7 +249,13 @@ export function Book({ go }: { go: (tab: string) => void }) {
   )
 }
 
-function localDateString() {\n  const now = new Date()\n  const offset = now.getTimezoneOffset() * 60000\n  return new Date(now.getTime() - offset).toISOString().slice(0, 10)\n}\n\nconst hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }
+function localDateString() {
+  const now = new Date()
+  const offset = now.getTimezoneOffset() * 60000
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10)
+}
+
+const hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
