@@ -6,14 +6,15 @@ type SmartImageProps = {
   alt: string
   style?: CSSProperties
   className?: string
+  priority?: boolean
 }
 
-export function SmartImage({ src, alt, style, className }: SmartImageProps) {
+export function SmartImage({ src, alt, style, className, priority = false }: SmartImageProps) {
   const [loaded, setLoaded] = useState(false)
   const ref = useRef<HTMLImageElement>(null)
 
   useEffect(() => {
-    if (ref.current?.complete) setLoaded(true)
+    if (ref.current?.complete && ref.current.naturalWidth > 0) setLoaded(true)
   }, [])
 
   return (
@@ -32,15 +33,17 @@ export function SmartImage({ src, alt, style, className }: SmartImageProps) {
         ref={ref}
         src={src}
         alt={alt}
-        loading="lazy"
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        fetchPriority={priority ? 'high' : 'auto'}
         onLoad={() => setLoaded(true)}
+        onError={() => setLoaded(true)}
         style={{
           width: '100%',
           height: '100%',
           objectFit: 'cover',
           opacity: loaded ? 1 : 0,
-          transition: 'opacity 0.5s ease',
-          ...style,
+          transition: 'opacity 0.28s ease',
         }}
       />
     </div>
@@ -80,19 +83,7 @@ export function StatusPill({ tone, children }: { tone: 'success' | 'warning' | '
     error: { bg: 'rgba(220,38,38,0.10)', fg: 'var(--error)' },
   }[tone]
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 6,
-        padding: '4px 12px',
-        borderRadius: 999,
-        background: colors.bg,
-        color: colors.fg,
-        fontSize: 12,
-        fontWeight: 600,
-      }}
-    >
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 999, background: colors.bg, color: colors.fg, fontSize: 12, fontWeight: 600 }}>
       {children}
     </span>
   )
