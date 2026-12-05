@@ -136,3 +136,72 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @keyframes bo-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(47,125,246,.4); } 70% { box-shadow: 0 0 0 10px rgba(47,125,246,0); } 100% { box-shadow: 0 0 0 0 rgba(47,125,246,0); } }
 @keyframes bo-spin { to { transform: rotate(360deg); } }
 @keyframes bo-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+
+
+/* Official Android app installation entry point */
+.install-app-button {
+  display: inline-flex;
+  min-height: 42px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 13px;
+  border: 1px solid rgba(103, 214, 255, .55);
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2f7df6, #087eae);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(47, 125, 246, .22);
+}
+.install-app-button span { font-size: 17px; line-height: 1; }
+.install-app-button:active { transform: scale(.97); }
+.install-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(2, 9, 19, .72);
+}
+.install-dialog {
+  width: min(100%, 390px);
+  padding: 26px 22px 22px;
+  border: 1px solid var(--neutral-200);
+  border-radius: 22px;
+  background: #fff;
+  color: var(--navy-900);
+  text-align: center;
+  box-shadow: 0 24px 70px rgba(0,0,0,.28);
+}
+.install-dialog-icon { font-size: 34px; margin-bottom: 12px; }
+.install-dialog h2 { font-size: 22px; margin-bottom: 10px; }
+.install-dialog p { color: var(--text-body); font-size: 14px; line-height: 1.55; }
+.install-dialog-note {
+  margin-top: 13px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--neutral-100);
+  font-size: 13px !important;
+}
+.install-dialog-close {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--navy-900);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.install-dialog-close:focus-visible { outline: 3px solid var(--cyan-accent); outline-offset: 3px; }
+@media (max-width: 360px) {
+  .install-app-button { min-height: 40px; padding: 0 10px; font-size: 11px; }
+}
