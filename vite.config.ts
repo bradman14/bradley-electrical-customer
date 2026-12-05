@@ -45,11 +45,16 @@ export default defineConfig({
       manifest: {
         name: 'B.O Electrical Solutions',
         short_name: 'B.O Electrical',
-        description: 'Professional electrical and security solutions.',
+        id: '/',
+        scope: '/',
+        start_url: '/',
+        lang: 'en',
+        description: 'Professional electrical installation, repairs, solar and security services from B.O Electrical Solutions.',
         theme_color: '#081426',
         background_color: '#081426',
         display: 'standalone',
-        start_url: '/',
+        display_override: ['standalone', 'minimal-ui'],
+        categories: ['business', 'productivity', 'utilities'],
         icons: [
           {
             src: '/pwa-192.png',
