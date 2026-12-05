@@ -40,29 +40,29 @@ export default function App() {
     window.scrollTo({ top: 0 })
   }
 
-  // realtime unread indicator for business replies
+  // Poll the token-scoped conversation for new business replies.
   useEffect(() => {
     registerServiceWorker()
     const stored = getStoredRequest()
     if (!stored || !getStoredToken()) return
 
-    const channel = supabase
-      .channel(`unread-${stored.id}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'request_messages', filter: `request_id=eq.${stored.id}` },
-        (payload) => {
-          const m = payload.new as { sender: string }
-          if (m.sender !== 'business') return
-          seenMessages.current += 1
-          setUnread(true)
-        }
-      )
-      .subscribe()
-
-    return () => {
-      void supabase.removeChannel(channel)
+    let active = true
+    const checkUnread = async () => {
+      const { data } = await supabase
+        .from('request_messages')
+        .select('sender, created_at')
+        .eq('request_id', stored.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (!active || !data || data.sender !== 'business') return
+      const lastSeen = localStorage.getItem('bo_last_seen_message')
+      if (!lastSeen || data.created_at > lastSeen) setUnread(true)
     }
+
+    void checkUnread()
+    const timer = window.setInterval(() => { void checkUnread() }, 10000)
+    return () => { active = false; window.clearInterval(timer) }
   }, [])
 
   // reset the dot once the customer has read the conversation
