@@ -296,6 +296,8 @@ async function ensureRequestRow(args: {
   const newToken = randomToken(48)
   const reference = `BO-${randomToken(8).toUpperCase()}`
   const previousToken = localStorage.getItem('bo_access_token')
+  const { data: authData } = await supabase.auth.getUser()
+  const customerUser = authData.user
 
   // INSERT ... RETURNING is also checked by the request SELECT policy, so
   // attach the new token for this request and restore the previous one on error.
@@ -305,6 +307,8 @@ async function ensureRequestRow(args: {
     .insert({
       access_token: newToken,
       reference,
+      customer_user_id: customerUser?.id ?? null,
+      customer_email: customerUser?.email ?? null,
       ...fields,
     })
     .select('id, reference')
