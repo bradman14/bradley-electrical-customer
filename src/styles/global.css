@@ -491,3 +491,45 @@ button { -webkit-tap-highlight-color: transparent; }
   .service-promise-copy strong { font-size: 9px; }
   .service-promise-copy small { font-size: 7px; }
 }
+
+
+/* Secure multi-device customer account and billing portal */
+.account-auth-panel { border-color: rgba(74,148,255,.22); background: linear-gradient(145deg,#fff 0%,#f8fbff 100%); }
+.account-signed-in { display: flex; align-items: center; gap: 11px; }
+.account-auth-avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 14px; background: linear-gradient(135deg,#0d2c50,#2374c8); color: #fff; font: 700 17px 'Space Grotesk',sans-serif; }
+.account-auth-copy { display: grid; min-width: 0; flex: 1; gap: 3px; }
+.account-auth-copy strong { overflow-wrap: anywhere; color: var(--navy-900); font-size: 12px; }
+.account-auth-copy small { color: var(--neutral-500); font-size: 10px; }
+.account-lock { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #edf5ff; color: var(--blue-500); font-size: 20px; }
+.account-auth-description { margin: 10px 0 14px; color: var(--neutral-600); font-size: 12px; line-height: 1.55; }
+.account-email-field { display: grid; gap: 6px; margin-bottom: 12px; color: var(--neutral-600); font-size: 12px; font-weight: 650; }
+.account-auth-success, .account-auth-error { margin-top: 11px; padding: 10px 12px; border-radius: 10px; font-size: 11px; line-height: 1.5; }
+.account-auth-success { background: #eafaf3; color: #08734b; }
+.account-auth-error { background: #fff0f0; color: #b42318; }
+.account-count { flex-shrink: 0; padding: 5px 9px; border: 1px solid var(--neutral-200); border-radius: 999px; background: #f8fafc; color: var(--neutral-600); font-size: 10px; font-weight: 750; }
+.account-history-list { display: grid; gap: 11px; margin-top: 14px; }
+.account-history-card, .account-document-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--neutral-200); border-radius: 15px; background: linear-gradient(145deg,#fff,#fbfdff); }
+.account-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.account-history-service { color: var(--navy-900); font: 700 15px 'Space Grotesk',sans-serif; }
+.account-history-meta { display: grid; gap: 4px; color: var(--neutral-500); font-size: 10px; line-height: 1.4; }
+.account-history-link { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 9px 0 0; border: 0; border-top: 1px solid var(--neutral-100); background: transparent; color: var(--blue-500); text-align: left; font-size: 11px; font-weight: 750; cursor: pointer; }
+.account-document-empty { padding: 17px 4px 3px; color: var(--neutral-500); font-size: 11px; line-height: 1.55; }
+.account-document-card { margin-top: 12px; }
+.account-document-total { color: var(--navy-900); font: 700 23px 'Space Grotesk',sans-serif; letter-spacing: -.03em; }
+.account-document-subtitle { margin-top: -7px; color: var(--neutral-500); font-size: 10px; }
+.account-document-balance { display: flex; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 10px; background: #f3f7fc; color: var(--neutral-600); font-size: 10px; }
+.account-document-balance strong { color: var(--navy-900); }
+.account-document-items { border-top: 1px solid var(--neutral-100); padding-top: 9px; }
+.account-document-items summary { color: var(--blue-500); font-size: 11px; font-weight: 700; cursor: pointer; }
+.account-document-item, .account-payment-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--neutral-100); color: var(--neutral-600); font-size: 10px; }
+.account-document-item strong, .account-payment-row strong { color: var(--navy-900); white-space: nowrap; }
+.account-payments { display: grid; gap: 3px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--neutral-100); }
+.account-payments > strong { margin-bottom: 4px; color: var(--navy-900); font: 700 12px 'Space Grotesk',sans-serif; }
+.account-payment-row:last-child { border-bottom: 0; }
+@media (max-width: 360px) {
+  .account-signed-in { gap: 7px; }
+  .account-auth-avatar { width: 36px; height: 36px; flex-basis: 36px; }
+  .account-auth-copy strong { font-size: 10px; }
+  .account-history-card, .account-document-card { padding: 11px; }
+  .account-document-balance { flex-direction: column; }
+}
