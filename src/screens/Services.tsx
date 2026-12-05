@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
-import { PageHeading } from '../components/ui'
+import { PageHeading, SmartImage } from '../components/ui'
 import { SERVICES, type Service } from '../lib/services'
 
 const SERVICE_ART: Record<string, { icon: string; accent: string; label: string }> = {
@@ -20,26 +20,13 @@ const SERVICE_ART: Record<string, { icon: string; accent: string; label: string 
 function ServiceArtwork({ service, compact = false }: { service: Service; compact?: boolean }) {
   const art = SERVICE_ART[service.id] ?? { icon: '⚡', accent: '#dbeafe', label: service.name }
   return (
-    <div
-      role="img"
-      aria-label={`${service.name} illustration`}
-      style={{
-        height: compact ? 170 : 230,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexDirection: 'column',
-        gap: 12,
-        overflow: 'hidden',
-        background: `radial-gradient(circle at 50% 38%, #fff 0%, ${art.accent} 58%, #dbeafe 100%)`,
-        position: 'relative',
-      }}
-    >
-      <div style={{ position: 'absolute', width: 180, height: 180, borderRadius: '50%', border: '1px solid rgba(8,20,38,.08)', boxShadow: '0 0 0 22px rgba(255,255,255,.18), 0 0 0 44px rgba(255,255,255,.12)' }} />
-      <div style={{ position: 'relative', display: 'grid', placeItems: 'center', width: compact ? 76 : 96, height: compact ? 76 : 96, borderRadius: 28, background: 'rgba(255,255,255,.78)', boxShadow: '0 14px 34px rgba(8,20,38,.12)', fontSize: compact ? 38 : 48 }}>
-        {art.icon}
+    <div style={{ position: 'relative', height: compact ? 176 : 240, overflow: 'hidden', background: 'var(--navy-900)' }}>
+      <SmartImage src={service.image} alt={service.name} priority={!compact} style={{ position: 'absolute', inset: 0, height: '100%' }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(4,16,31,.04) 15%, rgba(4,16,31,.82) 100%)' }} />
+      <div style={{ position: 'absolute', left: 18, right: 18, bottom: 16, display: 'flex', alignItems: 'center', gap: 10, color: '#fff' }}>
+        <span style={{ display: 'grid', placeItems: 'center', width: 42, height: 42, borderRadius: 13, background: 'rgba(255,255,255,.16)', border: '1px solid rgba(255,255,255,.22)', backdropFilter: 'blur(8px)', fontSize: 22 }}>{art.icon}</span>
+        <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', textShadow: '0 1px 8px rgba(0,0,0,.3)' }}>{art.label}</span>
       </div>
-      <div style={{ position: 'relative', color: 'var(--navy-800)', fontSize: 12, fontWeight: 700, letterSpacing: '.12em', textTransform: 'uppercase' }}>{art.label}</div>
     </div>
   )
 }
@@ -57,11 +44,11 @@ export function Services({ go, initialService }: { go: (tab: string) => void; in
     <Screen>
       <PageHeading>Our Services</PageHeading>
       <p style={{ padding: '0 20px 20px', color: 'var(--text-body)', fontSize: 14 }}>
-        From wiring and maintenance to solar and security — choose a service to see how we can help.
+        Practical electrical, solar and security services for residential and commercial properties. Select a service to learn more or send us a request.
       </p>
       <div style={{ padding: '0 20px', display: 'grid', gap: 18 }}>
         {SERVICES.map((service) => (
-          <article key={service.id} style={{ background: '#fff', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
+          <article key={service.id} style={{ background: '#fff', border: '1px solid var(--neutral-200)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
             <ServiceArtwork service={service} compact />
             <div style={{ padding: 18 }}>
               <h3 style={{ fontSize: 18, marginBottom: 6 }}>{service.name}</h3>
