@@ -70,9 +70,9 @@ export function Book({ go }: { go: (tab: string) => void }) {
       setError('Please fill in your name, phone number and location.')
       return
     }
-    const digits = phone.replace(/\\D/g, '')
+    const digits = phone.replace(/\D/g, '')
     const normalizedPhone = digits.startsWith('254') ? digits : digits.startsWith('0') ? `254${digits.slice(1)}` : digits
-    if (!/^(254)(7|1)\\d{8}$/.test(normalizedPhone)) {
+    if (!/^(254)(7|1)\d{8}$/.test(normalizedPhone)) {
       setError('Enter a valid Kenyan mobile number, e.g. 0713 616 932 or +254 713 616 932.')
       return
     }
@@ -89,7 +89,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
           service,
           property_type: propertyType,
           location: landmark.trim() ? `${location.trim()} (Near: ${landmark.trim()})` : location.trim(),
-          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\\n') || null,
+          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
           latitude: gps?.lat ?? null,
           longitude: gps?.lng ?? null,
         },
@@ -249,7 +249,9 @@ export function Book({ go }: { go: (tab: string) => void }) {
   )
 }
 
-const hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }\n\nconst inputStyle: React.CSSProperties = {
+const hintStyle: React.CSSProperties = { fontSize: 11, color: 'var(--text-body)', lineHeight: 1.4 }
+
+const inputStyle: React.CSSProperties = {
   width: '100%',
   padding: '12px 14px',
   borderRadius: 'var(--radius-md)',
