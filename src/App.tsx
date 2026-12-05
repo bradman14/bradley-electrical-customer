@@ -33,7 +33,7 @@ export default function App() {
   const seenMessages = useRef(0)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setShowSplash(false), 2800)
+    const timer = window.setTimeout(() => setShowSplash(false), 1600)
     return () => window.clearTimeout(timer)
   }, [])
 
