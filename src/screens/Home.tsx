@@ -7,6 +7,7 @@ export function Home({ go, openService }: { go: (tab: string) => void; openServi
   return (
     <Screen>
       <Hero go={go} />
+      <ServicePromise />
       <QuickCategories openService={openService} />
       <HowItWorks go={go} />
       <WhyChoose />
@@ -83,6 +84,24 @@ const SERVICE_ICONS: Record<string, string> = {
   'electric-fence-systems': '🛡️',
   'fire-alarm-systems': '🚨',
   'access-control-systems': '🔐',
+}
+
+function ServicePromise() {
+  const items = [
+    { mark: '01', title: 'Mombasa-based', detail: 'Mobile service' },
+    { mark: '02', title: 'Clear next steps', detail: 'We review before confirming' },
+    { mark: '03', title: 'Stay informed', detail: 'Track your request' },
+  ]
+  return (
+    <section className="service-promise" aria-label="What to expect from B.O Electrical">
+      {items.map((item) => (
+        <div className="service-promise-item" key={item.mark}>
+          <span className="service-promise-mark">{item.mark}</span>
+          <span className="service-promise-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>
+        </div>
+      ))}
+    </section>
+  )
 }
 
 function QuickCategories({ openService }: { openService: (id: string) => void }) {
