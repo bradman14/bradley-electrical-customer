@@ -1,0 +1,103 @@
+:root {
+  /* color system */
+  --navy-950: #04101f;
+  --navy-900: #081426;
+  --navy-800: #0c1e38;
+  --navy-700: #122a4d;
+  --navy-600: #1a3a66;
+
+  --blue-500: #2f7df6;
+  --blue-400: #4a94ff;
+  --blue-300: #7ab4ff;
+  --blue-100: #dcebff;
+
+  --cyan-accent: #22d3ee;
+
+  --success: #16a34a;
+  --warning: #d97706;
+  --error: #dc2626;
+
+  --neutral-50: #f8fafc;
+  --neutral-100: #f1f5f9;
+  --neutral-200: #e2e8f0;
+  --neutral-300: #cbd5e1;
+  --neutral-400: #94a3b8;
+  --neutral-500: #64748b;
+  --neutral-600: #475569;
+  --neutral-700: #334155;
+
+  --bg-light: var(--neutral-50);
+  --text-strong: var(--navy-900);
+  --text-body: var(--neutral-600);
+  --text-inverse: #ffffff;
+
+  /* layout */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --shadow-card: 0 2px 8px rgba(8, 20, 38, 0.06), 0 12px 32px rgba(8, 20, 38, 0.08);
+  --shadow-raised: 0 4px 16px rgba(8, 20, 38, 0.12), 0 16px 48px rgba(8, 20, 38, 0.16);
+  --shadow-glow: 0 0 0 1px rgba(47, 125, 246, 0.25), 0 8px 32px rgba(47, 125, 246, 0.25);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg-light);
+  color: var(--text-strong);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  line-height: 1.2;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--blue-500);
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+@keyframes bo-fade-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes bo-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(47, 125, 246, 0.45); }
+  70% { box-shadow: 0 0 0 12px rgba(47, 125, 246, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(47, 125, 246, 0); }
+}
+
+@keyframes bo-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bo-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
