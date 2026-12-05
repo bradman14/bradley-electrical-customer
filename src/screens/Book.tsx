@@ -3,7 +3,7 @@ import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
-import { getStoredToken, storeRequest, uploadPhotos } from '../lib/session'
+import { storeRequest, uploadPhotos } from '../lib/session'
 import { supabase } from '../lib/supabase'
 
 type Submitted = {
@@ -51,7 +51,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
     }
     setSaving(true)
     try {
-      const requestId = await ensureRequestRow({
+      const created = await ensureRequestRow({
         fields: {
           customer_name: name.trim(),
           phone: phone.trim(),
@@ -64,16 +64,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
         },
         photos,
       })
-      const { data, error: fetchErr } = await supabase
-        .from('service_requests')
-        .select('id, reference')
-        .eq('id', requestId)
-        .maybeSingle()
-      if (fetchErr || !data) throw fetchErr ?? new Error('Could not load your request')
-      const token = getStoredToken()
-      if (!token) throw new Error('Your private request token could not be saved')
-      storeRequest(token, { id: data.id, reference: data.reference })
-      setSubmitted({ reference: data.reference })
+      setSubmitted({ reference: created.reference })
       setStep('confirm')
     } catch {
       setError('We could not submit your request. Please check your connection and try again.')
@@ -211,14 +202,15 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 async function ensureRequestRow(args: {
   fields: Record<string, unknown>
   photos: File[]
-}): Promise<string> {
+}): Promise<{ id: string; reference: string }> {
   const { fields, photos } = args
   const newToken = randomToken(48)
-  // The custom fetch wrapper attaches this token to the insert and all later
-  // customer requests. It is never returned by a public SELECT query.
-  localStorage.setItem('bo_access_token', newToken)
-  const reference = `BO-${randomToken(6).toUpperCase()}`
+  const reference = `BO-${randomToken(8).toUpperCase()}`
+  const previousToken = localStorage.getItem('bo_access_token')
 
+  // INSERT ... RETURNING is also checked by the request SELECT policy, so
+  // attach the new token for this request and restore the previous one on error.
+  localStorage.setItem('bo_access_token', newToken)
   const { data: created, error: insErr } = await supabase
     .from('service_requests')
     .insert({
@@ -226,19 +218,31 @@ async function ensureRequestRow(args: {
       reference,
       ...fields,
     })
-    .select('id')
+    .select('id, reference')
     .single()
-  if (insErr || !created) throw insErr ?? new Error('insert failed')
+
+  if (insErr || !created) {
+    if (previousToken) localStorage.setItem('bo_access_token', previousToken)
+    else localStorage.removeItem('bo_access_token')
+    throw insErr ?? new Error('insert failed')
+  }
+
+  storeRequest(newToken, { id: created.id, reference: created.reference })
 
   if (photos.length > 0) {
-    const paths = await uploadPhotos(created.id, photos)
-    const { error: photoError } = await supabase
-      .from('service_requests')
-      .update({ photo_paths: paths })
-      .eq('id', created.id)
-    if (photoError) throw photoError
+    try {
+      const paths = await uploadPhotos(created.id, photos)
+      const { error: photoError } = await supabase
+        .from('service_requests')
+        .update({ photo_paths: paths })
+        .eq('id', created.id)
+      if (photoError) console.warn('Customer request was saved, but photos could not be attached.', photoError)
+    } catch (photoError) {
+      console.warn('Customer request was saved, but photos could not be uploaded.', photoError)
+    }
   }
-  return created.id
+
+  return { id: created.id, reference: created.reference }
 }
 
 function randomToken(length: number): string {
