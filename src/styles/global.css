@@ -4,11 +4,14 @@
   --navy-800: #0c1e38;
   --navy-700: #122a4d;
   --navy-600: #1a3a66;
-  --blue-500: #2f7df6;
+  --blue-500: #1677ff;
   --blue-400: #4a94ff;
   --blue-300: #7ab4ff;
   --blue-100: #dcebff;
-  --cyan-accent: #22d3ee;
+  --cyan-accent: #20d9f2;
+  --gold-500: #d4af37;
+  --gold-400: #e6c65c;
+  --gold-100: #fbf4dc;
   --success: #16a34a;
   --warning: #d97706;
   --error: #dc2626;
@@ -29,7 +32,7 @@
   --radius-lg: 24px;
   --shadow-card: 0 2px 8px rgba(8, 20, 38, 0.06), 0 12px 32px rgba(8, 20, 38, 0.08);
   --shadow-raised: 0 4px 16px rgba(8, 20, 38, 0.12), 0 16px 48px rgba(8, 20, 38, 0.16);
-  --shadow-glow: 0 0 0 1px rgba(47, 125, 246, 0.25), 0 8px 32px rgba(47, 125, 246, 0.25);
+  --shadow-glow: 0 0 0 1px rgba(22, 119, 255, 0.25), 0 8px 32px rgba(22, 119, 255, 0.25);
 }
 
 * { box-sizing: border-box; }
@@ -537,3 +540,99 @@ button { -webkit-tap-highlight-color: transparent; }
 .account-code-entry { display: grid; gap: 10px; margin-top: 12px; }
 .account-resend { justify-self: center; padding: 7px 10px; border: 0; background: transparent; color: var(--blue-500); font-size: 11px; font-weight: 700; cursor: pointer; }
 .account-resend:disabled { opacity: .5; cursor: wait; }
+
+
+/* B.O Electrical — signature navy, electric blue and champagne-gold finish */
+:root {
+  --bo-gold: #d4af37;
+  --bo-gold-light: #f0d982;
+  --bo-gold-wash: #fbf6e7;
+}
+.account-hero {
+  background:
+    radial-gradient(circle at 88% 10%, rgba(212,175,55,.19), transparent 31%),
+    radial-gradient(circle at 4% 100%, rgba(32,217,242,.10), transparent 36%),
+    linear-gradient(135deg, #061326 0%, #0b2342 58%, #10365d 100%);
+}
+.account-eyebrow { color: var(--bo-gold-light); }
+.account-hero-title span { color: var(--bo-gold-light); }
+.account-hero-orb-two {
+  background: var(--bo-gold-light);
+  box-shadow: 0 0 18px 5px rgba(212,175,55,.34);
+}
+.account-hero-footer { border-top-color: rgba(212,175,55,.24); }
+.account-kicker { color: #a7831e; }
+.account-panel {
+  border-color: rgba(212,175,55,.16);
+  box-shadow: 0 7px 24px rgba(8,20,38,.045);
+}
+.account-quick-icon, .account-empty-icon {
+  background: linear-gradient(145deg, #fbf4dc, #fffaf0);
+  color: #9a7414;
+}
+.account-quick-tile:hover { border-color: rgba(212,175,55,.55); }
+.account-reference, .account-edit {
+  border-color: rgba(212,175,55,.32);
+  background: var(--bo-gold-wash);
+  color: #8a6811;
+}
+.account-progress-track span {
+  background: linear-gradient(90deg, #1677ff 0%, #20d9f2 68%, #d4af37 100%);
+}
+.account-support {
+  border: 1px solid rgba(212,175,55,.25);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(212,175,55,.17), transparent 35%),
+    linear-gradient(135deg,#081426,#12365d);
+}
+.account-support-icon {
+  background: rgba(212,175,55,.14);
+  color: var(--bo-gold-light);
+}
+.account-support-copy > span { color: var(--bo-gold-light); }
+.account-auth-panel {
+  border-color: rgba(212,175,55,.28);
+  background: linear-gradient(145deg,#fff 0%,#fffdf7 100%);
+}
+.account-auth-avatar {
+  background: linear-gradient(135deg,#0d2c50,#2374c8 70%,#9a7414);
+}
+.account-lock {
+  background: var(--bo-gold-wash);
+  color: #987313;
+}
+.account-history-card, .account-document-card {
+  border-color: rgba(212,175,55,.18);
+}
+.account-document-items summary, .account-history-link { color: #1769d2; }
+.account-count {
+  border-color: rgba(212,175,55,.28);
+  background: var(--bo-gold-wash);
+  color: #80600e;
+}
+.customer-nav-item.is-active {
+  color: var(--bo-gold-light);
+  background: linear-gradient(180deg, rgba(212,175,55,.17), rgba(212,175,55,.045));
+}
+.customer-nav-item.is-active::before {
+  background: var(--bo-gold);
+  box-shadow: 0 0 12px rgba(212,175,55,.58);
+}
+.install-app-button {
+  border-color: rgba(240,217,130,.62);
+  background: linear-gradient(135deg,#1677ff 0%,#0b477e 68%,#80600e 140%);
+  box-shadow: 0 5px 16px rgba(8,20,38,.20);
+}
+.service-promise-mark {
+  background: linear-gradient(145deg,#fbf4dc,#fffaf0);
+  color: #987313;
+}
+.quick-service-icon {
+  background: linear-gradient(145deg,#fbf4dc,#eaf7ff);
+}
+.quick-service-card:hover {
+  border-color: rgba(212,175,55,.42);
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline-color: rgba(212,175,55,.78);
+}
