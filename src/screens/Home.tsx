@@ -3,12 +3,11 @@ import { Card, Screen } from '../components/layout'
 import { SmartImage } from '../components/ui'
 import { SERVICES } from '../lib/services'
 
-export function Home({ go, openService }: { go: (tab: string) => void; openService: (id: string) => void }) {
+export function Home({ go }: { go: (tab: string) => void }) {
   return (
     <Screen>
       <Hero go={go} />
       <ServicePromise />
-      <QuickCategories openService={openService} />
       <HowItWorks go={go} />
       <EmergencyBanner go={go} />
       <ContactSection />
@@ -66,19 +65,6 @@ export function Logo({ size = 36 }: { size?: number }) {
   )
 }
 
-const SERVICE_ICONS: Record<string, string> = {
-  'electrical-installation': '⚡',
-  'electrical-maintenance': '🧰',
-  'electrical-fault-diagnosis': '🔎',
-  'electrical-repairs': '🔧',
-  'equipment-repair-refurbishment': '⚙️',
-  'solar-power-solutions': '☀️',
-  'cctv-installation': '📹',
-  'electric-fence-systems': '🛡️',
-  'fire-alarm-systems': '🚨',
-  'access-control-systems': '🔐',
-}
-
 function ServicePromise() {
   const items = [
     { mark: '01', title: 'Mombasa-based', detail: 'Mobile service' },
@@ -93,35 +79,6 @@ function ServicePromise() {
           <span className="service-promise-copy"><strong>{item.title}</strong><small>{item.detail}</small></span>
         </div>
       ))}
-    </section>
-  )
-}
-
-function QuickCategories({ openService }: { openService: (id: string) => void }) {
-  return (
-    <section style={{ padding: '30px 20px 8px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', gap: 12, marginBottom: 16 }}>
-        <div>
-          <h2 style={{ fontSize: 20, marginBottom: 4 }}>Electrical Services</h2>
-          <p style={{ color: 'var(--text-body)', fontSize: 13 }}>Explore our services and find the right support for your property.</p>
-        </div>
-      </div>
-      <div className="quick-service-grid">
-        {SERVICES.map((service) => (
-          <button
-            key={service.id}
-            type="button"
-            className="quick-service-card"
-            onClick={() => openService(service.id)}
-            aria-label={`Explore ${service.name}`}
-          >
-            <span className="quick-service-icon" aria-hidden="true">{SERVICE_ICONS[service.id]}</span>
-            <span className="quick-service-name">{service.name}</span>
-            <span className="quick-service-description">{service.short}</span>
-            <span className="quick-service-arrow" aria-hidden="true">↗</span>
-          </button>
-        ))}
-      </div>
     </section>
   )
 }
