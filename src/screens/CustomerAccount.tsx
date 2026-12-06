@@ -187,7 +187,11 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
     setSendingLink(true)
     const { error } = await supabase.auth.signInWithOtp({
       email: normalized,
-      options: { shouldCreateUser: true },
+      options: {
+        shouldCreateUser: true,
+        // Keep Supabase email confirmation links on the live customer app, not localhost.
+        emailRedirectTo: window.location.origin,
+      },
     })
     setSendingLink(false)
     if (error) setAuthError(error.message)
