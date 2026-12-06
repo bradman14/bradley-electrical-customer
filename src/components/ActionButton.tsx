@@ -31,17 +31,18 @@ export function ActionButton({ children, variant = 'primary', size = 'md', full,
 
   const variants: Record<string, CSSProperties> = {
     primary: {
-      background: 'linear-gradient(135deg, var(--blue-500), var(--blue-400))',
-      color: '#fff',
-      boxShadow: '0 4px 16px rgba(47, 125, 246, 0.35)',
+      background: 'linear-gradient(135deg, #f2d77c, #c49a2e)',
+      color: '#102039',
+      border: '1px solid rgba(255,239,180,.85)',
+      boxShadow: '0 5px 18px rgba(174,132,27,.26)',
     },
     outline: {
       background: 'transparent',
-      color: 'var(--blue-500)',
-      border: '1.5px solid var(--blue-400)',
+      color: '#8d6811',
+      border: '1.5px solid #c7a13d',
     },
     ghost: {
-      background: 'rgba(255,255,255,0.08)',
+      background: 'rgba(255,255,255,0.10)',
       color: '#fff',
       border: '1px solid rgba(255,255,255,0.2)',
       backdropFilter: 'blur(8px)',
