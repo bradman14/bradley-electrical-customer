@@ -847,3 +847,65 @@ a { color:#f0d47d; }
 @media (prefers-reduced-motion:no-preference) {
  .quick-service-card:hover,.account-quick-tile:hover { transform:translateY(-3px); border-color:rgba(240,212,125,.62) !important; }
 }
+
+
+/* B.O premium night finish — consistent surfaces across every screen */
+:root {
+  --bg-light:#050d19;
+  --text-strong:#f4f0e5;
+  --text-body:#aab7c8;
+  --neutral-50:#0b192b;
+  --neutral-100:#13243a;
+  --neutral-200:#24364d;
+  --neutral-300:#40536a;
+  --neutral-400:#8393a7;
+  --neutral-500:#aab7c8;
+  --neutral-600:#c0cada;
+  --neutral-700:#d8dfeb;
+  --blue-500:#e0bd59;
+  --blue-400:#ebcf78;
+  --blue-300:#f0d98f;
+  --blue-100:rgba(224,189,89,.18);
+  --shadow-card:0 12px 30px rgba(0,0,0,.22);
+}
+html,body,#root { background:#050d19 !important; color:#f4f0e5 !important; }
+body { background:radial-gradient(ellipse at 50% -15%,#142a43 0%,#071321 48%,#040a13 100%) fixed !important; }
+#root > div,main,main>div { background:transparent !important; color:#f4f0e5 !important; }
+main section { color:#f4f0e5; }
+main h1,main h2,main h3,main h4 { color:#f5f0e3 !important; }
+main p { color:#aab7c8; }
+.bo-card,.quick-service-card,.account-quick-tile,.account-panel,.account-history-card,
+.account-document-card,.account-auth-panel,.account-empty,.install-dialog {
+  background:linear-gradient(145deg,#102139 0%,#0a1728 100%) !important;
+  color:#f4f0e5 !important;
+  border:1px solid rgba(224,189,89,.22) !important;
+  box-shadow:0 12px 30px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.025) !important;
+}
+.bo-card a,main a { color:#ebcf78; }
+.bo-process-step {
+ display:flex; gap:14px; align-items:flex-start; padding:16px;
+ border:1px solid rgba(224,189,89,.2); border-radius:16px;
+ background:linear-gradient(145deg,#102139,#0a1728);
+ box-shadow:0 8px 22px rgba(0,0,0,.16);
+}
+.bo-process-number {
+ width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;
+ border:1px solid rgba(224,189,89,.3);border-radius:12px;
+ background:rgba(224,189,89,.1);color:#f0d47d;
+ font:800 13px 'Space Grotesk',sans-serif;
+}
+.bo-process-title { color:#f4f0e5;font:700 14px 'Space Grotesk',sans-serif;margin-bottom:4px; }
+.bo-section-kicker { color:#e0bd59;font-size:10px;font-weight:800;letter-spacing:.18em;margin-bottom:7px; }
+.service-promise { background:linear-gradient(100deg,#0b192b,#102139) !important;border-color:rgba(224,189,89,.22) !important; }
+.service-promise-copy strong { color:#f4f0e5 !important; }
+.service-promise-copy small { color:#aab7c8 !important; }
+.quick-service-icon,.account-quick-icon,.account-empty-icon { background:rgba(224,189,89,.1) !important;color:#f0d47d !important;border:1px solid rgba(224,189,89,.25) !important; }
+.account-reference,.account-edit,.account-refresh,.install-dialog-secondary { background:#142740 !important;color:#f0d47d !important;border-color:rgba(224,189,89,.35) !important; }
+input,select,textarea { background:#0a1728 !important;color:#f4f0e5 !important;border:1px solid rgba(224,189,89,.28) !important; }
+input::placeholder,textarea::placeholder { color:#77879b !important; }
+select option { background:#0b192b;color:#f4f0e5; }
+.install-dialog-note { background:#142740 !important;color:#c0cada !important; }
+.install-dialog-close,.install-success-dialog .install-dialog-close { background:linear-gradient(135deg,#f1d477,#c49a2d) !important;color:#102039 !important; }
+.install-success-mark { background:rgba(224,189,89,.12) !important;color:#f0d47d !important;border-color:rgba(224,189,89,.3) !important; }
+a { color:#ebcf78; }
+@media (max-width:560px) { #root>div { box-shadow:none; } }
