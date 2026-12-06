@@ -10,7 +10,6 @@ export function Home({ go, openService }: { go: (tab: string) => void; openServi
       <ServicePromise />
       <QuickCategories openService={openService} />
       <HowItWorks go={go} />
-      <WhyChoose />
       <EmergencyBanner go={go} />
       <ContactSection />
     </Screen>
@@ -19,7 +18,7 @@ export function Home({ go, openService }: { go: (tab: string) => void; openServi
 
 function Hero({ go }: { go: (tab: string) => void }) {
   return (
-    <section style={{ position: 'relative', overflow: 'hidden', minHeight: 480, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
+    <section style={{ position: 'relative', overflow: 'hidden', minHeight: 440, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
       <SmartImage
         src={SERVICES[0].image}
         alt="Electrical installation work"
@@ -28,17 +27,10 @@ function Hero({ go }: { go: (tab: string) => void }) {
       />
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(8,20,38,0.55) 0%, rgba(8,20,38,0.75) 60%, rgba(8,20,38,0.95) 100%)' }} />
       <div style={{ position: 'relative', padding: '140px 20px 32px', color: '#fff' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-          <Logo size={40} />
-          <div>
-            <div style={{ fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: 15, letterSpacing: '0.04em' }}>B.O ELECTRICAL</div>
-            <div style={{ fontSize: 10, letterSpacing: '0.22em', color: 'var(--blue-300)' }}>SOLUTIONS</div>
-          </div>
-        </div>
         <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--bo-gold-light, #f0d982)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
-        <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Reliable Electrical Solutions for Homes & Businesses.</h1>
+        <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Electrical solutions. Done with care.</h1>
         <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, marginBottom: 24, maxWidth: 340 }}>
-          From electrical repairs to installations, solar and security systems, tell us what you need and we’ll guide you through the next steps.
+          Installations, repairs, maintenance, solar and security solutions for homes and businesses across Mombasa.
         </p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 340 }}>
           <ActionButton size="lg" full onClick={() => go('book')}>Request a Service</ActionButton>
@@ -143,16 +135,16 @@ function HowItWorks({ go }: { go: (tab: string) => void }) {
   return (
     <section style={{ padding: '30px 20px 8px' }}>
       <div style={{ marginBottom: 16 }}>
-        <div style={{ color: 'var(--blue-500)', fontSize: 11, fontWeight: 800, letterSpacing: '.14em', marginBottom: 6 }}>A SIMPLE PROCESS</div>
+        <div className="bo-section-kicker">THE PROCESS</div>
         <h2 style={{ fontSize: 20, marginBottom: 5 }}>Getting help is straightforward</h2>
         <p style={{ color: 'var(--text-body)', fontSize: 13 }}>From your first request to the agreed service visit.</p>
       </div>
       <div style={{ display: 'grid', gap: 10 }}>
         {steps.map((step) => (
-          <div key={step.number} style={{ display: 'flex', gap: 14, alignItems: 'flex-start', padding: 16, border: '1px solid var(--neutral-200)', borderRadius: 16, background: '#fff' }}>
-            <div style={{ width: 38, height: 38, flexShrink: 0, display: 'grid', placeItems: 'center', borderRadius: 12, background: 'linear-gradient(135deg, #e8f1ff, #e2fbff)', color: 'var(--blue-500)', fontFamily: 'Space Grotesk', fontWeight: 800, fontSize: 13 }}>{step.number}</div>
+          <div key={step.number} className="bo-process-step">
+            <div className="bo-process-number">{step.number}</div>
             <div>
-              <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 14, marginBottom: 4 }}>{step.title}</div>
+              <div className="bo-process-title">{step.title}</div>
               <p style={{ color: 'var(--text-body)', fontSize: 13, lineHeight: 1.5 }}>{step.body}</p>
             </div>
           </div>
