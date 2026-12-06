@@ -201,8 +201,8 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
   async function verifySignInCode() {
     setAuthError('')
     const token = code.replace(/\s/g, '')
-    if (!/^\d{6}$/.test(token)) {
-      setAuthError('Enter the 6-digit code from your email.')
+    if (!/^\d{6,7}$/.test(token)) {
+      setAuthError('Enter the 6- or 7-digit code from your email.')
       return
     }
     setSendingLink(true)
@@ -273,10 +273,10 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
           ) : (
             <>
               <div className="account-panel-heading"><div><span className="account-kicker">ACCESS YOUR HISTORY</span><h2>Sign in to your customer account</h2></div><span className="account-lock">◇</span></div>
-              <p className="account-auth-description">Use your email to receive a secure 6-digit sign-in code. No password is needed, and you can enter the code right here.</p>
+              <p className="account-auth-description">Use your email to receive a secure sign-in code. No password is needed, and you can enter the code right here.</p>
               <label className="account-email-field">Email address<input style={inputStyle} type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
               <ActionButton full disabled={sendingLink} onClick={() => void sendSignInCode()}>{sendingLink ? <Spinner size={16} color="#fff" /> : 'Send me a sign-in code'}</ActionButton>
-              {codeSent && <div className="account-code-entry"><p role="status" className="account-auth-success">We sent a 6-digit code to {email.trim().toLowerCase()}. Enter it below to sign in.</p><label className="account-email-field">Verification code<input style={{ ...inputStyle, letterSpacing: '.3em', textAlign: 'center', fontWeight: 800, fontSize: 20 }} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" /></label><ActionButton full disabled={sendingLink} onClick={() => void verifySignInCode()}>{sendingLink ? <Spinner size={16} color="#fff" /> : 'Verify code & sign in'}</ActionButton><button type="button" className="account-resend" disabled={sendingLink} onClick={() => void sendSignInCode()}>Send a new code</button></div>}
+              {codeSent && <div className="account-code-entry"><p role="status" className="account-auth-success">We sent a verification code to {email.trim().toLowerCase()}. Enter all the digits below to sign in.</p><label className="account-email-field">Verification code<input style={{ ...inputStyle, letterSpacing: '.3em', textAlign: 'center', fontWeight: 800, fontSize: 20 }} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 7))} placeholder="000000" /></label><ActionButton full disabled={sendingLink} onClick={() => void verifySignInCode()}>{sendingLink ? <Spinner size={16} color="#fff" /> : 'Verify code & sign in'}</ActionButton><button type="button" className="account-resend" disabled={sendingLink} onClick={() => void sendSignInCode()}>Send a new code</button></div>}
               {authError && <p role="alert" className="account-auth-error">{authError}</p>}
               <p className="account-footnote">No password needed. Your email must be verified before account records can be connected.</p>
             </>
