@@ -766,3 +766,84 @@ input:focus,select:focus,textarea:focus {
 @media (prefers-reduced-motion:no-preference) {
   .quick-service-card,.account-panel,.account-quick-tile { animation:bo-fade-up .35s ease both; }
 }
+
+
+/* B.O NIGHT-LUXE THEME — replace the bright white customer surfaces */
+:root {
+  --bo-night: #050d19;
+  --bo-panel: #0b192b;
+  --bo-panel-raised: #10233a;
+  --bo-border: rgba(216,182,76,.24);
+  --bo-muted: #aab7c8;
+  --bo-gold: #e0bd59;
+}
+html, body, #root { background: var(--bo-night) !important; color: #f4f0e5; }
+body { background: radial-gradient(ellipse at 50% -15%,#142a43 0%,#071321 48%,#040a13 100%) fixed !important; }
+#root > div, main { background: transparent !important; color: #f4f0e5; }
+h1,h2,h3,h4 { color: #f5f0e3 !important; }
+p { color: inherit; }
+.quick-service-card,.account-quick-tile,.account-panel,.account-history-card,
+.account-document-card,.account-auth-panel,.account-empty,.install-dialog {
+  background: linear-gradient(145deg,#102139 0%,#0a1728 100%) !important;
+  color: #f4f0e5 !important;
+  border: 1px solid var(--bo-border) !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.035) !important;
+}
+.quick-service-name,.account-quick-tile strong,.account-panel-heading h2,
+.account-status-title,.account-request-details strong,.account-profile-list strong,
+.account-auth-copy strong,.account-history-service,.account-document-total,
+.account-document-item strong,.account-payment-row strong,.account-empty strong {
+  color: #f5f0e3 !important;
+}
+.quick-service-description,.account-quick-tile small,.account-footnote,
+.account-request-details span,.account-profile-list span,.account-history-meta,
+.account-document-subtitle,.account-document-item,.account-payment-row,
+.account-empty p,.account-auth-description,.account-form label {
+  color: var(--bo-muted) !important;
+}
+.quick-service-icon,.account-quick-icon,.account-empty-icon,.service-promise-mark {
+  background: linear-gradient(145deg,rgba(224,189,89,.22),rgba(224,189,89,.07)) !important;
+  color: #f0d47d !important;
+  border: 1px solid rgba(224,189,89,.3) !important;
+}
+.service-promise {
+  background: linear-gradient(100deg,#0b192b,#102139) !important;
+  border-color: var(--bo-border) !important;
+}
+.service-promise-copy strong { color:#f4f0e5 !important; }
+.service-promise-copy small { color:#aab7c8 !important; }
+input,select,textarea {
+  color:#f4f0e5 !important;
+  background:#0a1728 !important;
+  border:1px solid rgba(224,189,89,.28) !important;
+}
+input::placeholder,textarea::placeholder { color:#77879b !important; }
+input:focus,select:focus,textarea:focus {
+  background:#102139 !important;
+  border-color:#e0bd59 !important;
+}
+select option { background:#0b192b; color:#f4f0e5; }
+.account-refresh,.account-edit,.account-reference,.account-count,
+.install-dialog-secondary {
+  background:#142740 !important;
+  color:#f0d47d !important;
+  border-color:rgba(224,189,89,.35) !important;
+}
+.account-request-details>div,.account-profile-list>div,
+.account-history-link,.account-document-items,.account-payments {
+  border-color:rgba(255,255,255,.09) !important;
+}
+.account-progress-track { background:#1b3048 !important; }
+.account-security-note,.account-security-note p { color:#aab7c8 !important; }
+.install-dialog p,.install-success-dialog>p { color:#c0cada !important; }
+.install-dialog-note { background:#142740 !important; color:#c0cada !important; }
+.account-auth-success { background:#10372f !important; color:#9de6c8 !important; }
+.account-auth-error { background:#3b2025 !important; color:#ffc0c0 !important; }
+.account-document-balance { background:#142740 !important; color:#c0cada !important; }
+.account-document-balance strong { color:#f5f0e3 !important; }
+.account-form label { color:#c0cada !important; }
+a { color:#f0d47d; }
+.screen-loading { color:#b8c4d3 !important; }
+@media (prefers-reduced-motion:no-preference) {
+ .quick-service-card:hover,.account-quick-tile:hover { transform:translateY(-3px); border-color:rgba(240,212,125,.62) !important; }
+}
