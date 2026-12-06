@@ -42,8 +42,17 @@ export function Book({ go }: { go: (tab: string) => void }) {
   function addPhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? [])
     const allowed = selected.filter((file) => file.type.startsWith('image/') && file.size <= 5 * 1024 * 1024)
-    setError(selected.length !== allowed.length ? 'Only image files up to 5 MB each can be attached.' : null)
-    if (allowed.length) setPhotos((current) => [...current, ...allowed].slice(0, 5))
+    const remaining = Math.max(0, 5 - photos.length)
+    const accepted = allowed.slice(0, remaining)
+    const messages: string[] = []
+
+    if (selected.length !== allowed.length) messages.push('Only image files up to 5 MB each can be attached.')
+    if (allowed.length > remaining) messages.push('You can attach up to 5 photos. Remove a photo to add another.')
+    if (remaining === 0 && selected.length > 0) messages.push('You have reached the 5-photo limit.')
+
+    if (accepted.length) setPhotos((current) => [...current, ...accepted].slice(0, 5))
+    setError(messages.length ? messages.join(' ') : null)
+
     // Allow selecting the same photo again if the customer removes/retries.
     event.target.value = ''
   }
@@ -74,6 +83,10 @@ export function Book({ go }: { go: (tab: string) => void }) {
     const normalizedPhone = digits.startsWith('254') ? digits : digits.startsWith('0') ? `254${digits.slice(1)}` : digits
     if (!/^(254)(7|1)\d{8}$/.test(normalizedPhone)) {
       setError('Enter a valid Kenyan mobile number, e.g. 0713 616 932 or +254 713 616 932.')
+      return
+    }
+    if (appointmentDate && appointmentDate < localDateString()) {
+      setError('Please choose today or a future date for your preferred visit.')
       return
     }
     if (photos.length > 5) {
@@ -174,6 +187,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
                 style={{ ...inputStyle, minHeight: 90, resize: 'vertical' }}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                maxLength={1200}
                 placeholder="What is happening, when did it start, anything we should know?"
               />
             </Field>
@@ -183,6 +197,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
         <Card>
           <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 6 }}>Photos (optional)</div>
           <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>A photo helps us prepare. Up to 5 images, maximum 5 MB each.</p>
+          <div aria-live="polite" style={{ fontSize: 12, color: 'var(--text-body)', marginBottom: 10 }}>{photos.length} of 5 photos selected</div>
           <input
             ref={cameraRef}
             type="file"
