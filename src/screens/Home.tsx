@@ -157,30 +157,6 @@ function HowItWorks({ go }: { go: (tab: string) => void }) {
   )
 }
 
-function WhyChoose() {
-  const reasons = [
-    { icon: '🛡️', title: 'Safety First', body: 'We take care with every installation, repair and maintenance task.' },
-    { icon: '⏱️', title: 'On Time', body: 'We discuss availability and agree on a suitable visit time before work begins.' },
-    { icon: '🔍', title: 'Honest Diagnosis', body: 'We find the real cause of the problem and explain your options before any work begins.' },
-    { icon: '🤝', title: 'One Point of Contact', body: 'Follow your request and send updates to our team from one place.' },
-  ]
-  return (
-    <section style={{ padding: '32px 20px 8px' }}>
-      <h2 style={{ fontSize: 20, marginBottom: 4 }}>Why Choose B.O Electrical Solutions?</h2>
-      <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 18 }}>Thoughtful service, clear communication and safety-conscious work at every stage.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-        {reasons.map((r) => (
-          <Card key={r.title} style={{ padding: 18 }}>
-            <div style={{ fontSize: 26, marginBottom: 10 }}>{r.icon}</div>
-            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6, fontFamily: 'Space Grotesk' }}>{r.title}</div>
-            <p style={{ fontSize: 13, color: 'var(--text-body)', lineHeight: 1.45 }}>{r.body}</p>
-          </Card>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function EmergencyBanner({ go }: { go: (tab: string) => void }) {
   return (
     <section style={{ padding: '32px 20px 8px' }}>
