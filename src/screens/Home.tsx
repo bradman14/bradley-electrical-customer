@@ -43,24 +43,28 @@ function Hero({ go }: { go: (tab: string) => void }) {
 export function Logo({ size = 36 }: { size?: number }) {
   return (
     <div
+      aria-label="B.O Electrical Solutions"
       style={{
         width: size,
         height: size,
-        borderRadius: size / 3,
-        background: 'linear-gradient(145deg, #0b2342 0%, #12365d 62%, #d4af37 150%)',
+        position: 'relative',
+        borderRadius: size / 3.2,
+        background: 'linear-gradient(145deg, #193858 0%, #081426 78%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         fontFamily: 'Space Grotesk',
         fontWeight: 700,
-        fontSize: size / 2.4,
-        color: '#fff',
-        border: '1px solid rgba(240,217,130,.72)',
-        boxShadow: '0 5px 18px rgba(8,20,38,.28), inset 0 0 0 1px rgba(255,255,255,.08)',
+        fontSize: size / 2.65,
+        letterSpacing: '-0.09em',
+        color: '#f7f3e8',
+        border: '1px solid rgba(223,189,104,.85)',
+        boxShadow: '0 4px 14px rgba(8,20,38,.35), inset 0 0 0 2px rgba(255,255,255,.035)',
         flexShrink: 0,
       }}
     >
-      BO
+      B<span style={{ color: '#dfbd68' }}>.</span>O
+      <span aria-hidden="true" style={{ position: 'absolute', right: size * .13, top: size * .1, width: size * .1, height: size * .25, background: 'linear-gradient(180deg,#fff0b5,#c99d3b)', clipPath: 'polygon(55% 0,100% 0,69% 43%,100% 43%,17% 100%,39% 56%,0 56%)' }} />
     </div>
   )
 }
