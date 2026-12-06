@@ -35,7 +35,7 @@ function Hero({ go }: { go: (tab: string) => void }) {
             <div style={{ fontSize: 10, letterSpacing: '0.22em', color: 'var(--blue-300)' }}>SOLUTIONS</div>
           </div>
         </div>
-        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--cyan-accent)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
+        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.18em', color: 'var(--bo-gold-light, #f0d982)', marginBottom: 10 }}>POWERING THE NEXT GENERATION</div>
         <h1 style={{ fontSize: 32, marginBottom: 12, maxWidth: 320 }}>Reliable Electrical Solutions for Homes & Businesses.</h1>
         <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, marginBottom: 24, maxWidth: 340 }}>
           From electrical repairs to installations, solar and security systems, tell us what you need and we’ll guide you through the next steps.
@@ -56,7 +56,7 @@ export function Logo({ size = 36 }: { size?: number }) {
         width: size,
         height: size,
         borderRadius: size / 3,
-        background: 'linear-gradient(135deg, var(--blue-500), var(--cyan-accent))',
+        background: 'linear-gradient(145deg, #0b2342 0%, #12365d 62%, #d4af37 150%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -64,7 +64,8 @@ export function Logo({ size = 36 }: { size?: number }) {
         fontWeight: 700,
         fontSize: size / 2.4,
         color: '#fff',
-        boxShadow: '0 4px 16px rgba(47,125,246,0.4)',
+        border: '1px solid rgba(240,217,130,.72)',
+        boxShadow: '0 5px 18px rgba(8,20,38,.28), inset 0 0 0 1px rgba(255,255,255,.08)',
         flexShrink: 0,
       }}
     >
