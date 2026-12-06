@@ -636,3 +636,133 @@ button { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-color: rgba(212,175,55,.78);
 }
+
+
+/* =========================================================
+   B.O ELECTRICAL — SIGNATURE NAVY & GOLD CUSTOMER EXPERIENCE
+   Visual-only layer: preserves existing screens and workflows.
+   ========================================================= */
+:root {
+  --bo-gold: #d8b64c;
+  --bo-gold-bright: #f3d978;
+  --bo-gold-soft: #fff8df;
+  --bo-ink: #061326;
+  --bo-surface: #ffffff;
+  --bo-line: #e6eaf0;
+  --bo-shadow: 0 12px 34px rgba(6,19,38,.075);
+}
+body { background: #f4f6f9; }
+#root { min-height: 100dvh; }
+#root > div { background: #f4f6f9 !important; }
+header {
+  background: linear-gradient(105deg,#04101f 0%,#0b1d35 58%,#132b49 100%) !important;
+  border-bottom: 1px solid rgba(216,182,76,.42) !important;
+  box-shadow: 0 8px 24px rgba(4,16,31,.16);
+}
+header button.install-app-button {
+  background: linear-gradient(135deg,#f4df91,#c69d35) !important;
+  color: #101d2e !important;
+  border: 1px solid #f8e8ad !important;
+  box-shadow: 0 5px 18px rgba(216,182,76,.24) !important;
+}
+header button.install-app-button span { color:#17243a; }
+main { background:#f4f6f9; }
+h1,h2,h3,h4 { color:#0a1b31; }
+a { color:#a77c13; }
+button { touch-action: manipulation; }
+input,select,textarea {
+  border-radius:13px !important;
+  border:1px solid #dbe2eb !important;
+  background:#fbfcfe !important;
+  min-height:46px;
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+textarea { min-height:110px; }
+input:focus,select:focus,textarea:focus {
+  border-color:#c5a13b !important;
+  box-shadow:0 0 0 4px rgba(216,182,76,.16) !important;
+  background:#fff !important;
+}
+.quick-service-card {
+  border:1px solid rgba(216,182,76,.28) !important;
+  background:linear-gradient(155deg,#fff 0%,#fff 70%,#fffaf0 100%) !important;
+  box-shadow:0 7px 22px rgba(8,20,38,.055) !important;
+}
+.quick-service-card:hover { border-color:#d8b64c !important; box-shadow:0 12px 28px rgba(8,20,38,.10) !important; }
+.quick-service-icon,.account-quick-icon,.service-promise-mark {
+  background:linear-gradient(145deg,#fff8df,#f0dfaa) !important;
+  color:#8d6811 !important;
+  border:1px solid rgba(216,182,76,.32);
+}
+.quick-service-arrow { color:#b18a25 !important; }
+.quick-service-name { color:#091a30; }
+.customer-bottom-nav {
+  background:linear-gradient(105deg,#04101f,#0b1d35 65%,#132b49) !important;
+  border-top:1px solid rgba(216,182,76,.42) !important;
+  box-shadow:0 -10px 28px rgba(4,16,31,.12);
+}
+.customer-nav-item { color:rgba(255,255,255,.62) !important; }
+.customer-nav-item.is-active {
+  color:#f3d978 !important;
+  background:linear-gradient(180deg,rgba(216,182,76,.20),rgba(216,182,76,.055)) !important;
+}
+.customer-nav-item.is-active::before {
+  background:#f3d978 !important;
+  box-shadow:0 0 14px rgba(243,217,120,.7) !important;
+}
+.customer-nav-unread { background:#f3d978 !important; }
+.account-hero {
+  background:
+    radial-gradient(circle at 88% 12%,rgba(243,217,120,.22),transparent 31%),
+    linear-gradient(128deg,#04101f 0%,#0b2342 58%,#17385b 100%) !important;
+  border-bottom:3px solid #d8b64c;
+}
+.account-eyebrow,.account-kicker { color:#b58e2d !important; }
+.account-hero .account-eyebrow { color:#f3d978 !important; }
+.account-hero-title span { color:#f3d978 !important; }
+.account-hero-footer { border-color:rgba(243,217,120,.25) !important; }
+.account-panel,.account-history-card,.account-document-card {
+  border-color:rgba(216,182,76,.20) !important;
+  box-shadow:0 8px 26px rgba(8,20,38,.055) !important;
+}
+.account-quick-tile { border-color:rgba(216,182,76,.26) !important; }
+.account-quick-tile:hover { border-color:#d8b64c !important; }
+.account-reference,.account-edit {
+  color:#86630d !important;
+  border-color:rgba(216,182,76,.42) !important;
+  background:#fff9e8 !important;
+}
+.account-progress-track span {
+  background:linear-gradient(90deg,#b88c24,#f3d978) !important;
+}
+.account-support {
+  background:radial-gradient(circle at 92% 8%,rgba(243,217,120,.16),transparent 30%),linear-gradient(130deg,#04101f,#153657) !important;
+  border:1px solid rgba(216,182,76,.45);
+}
+.account-support-copy>span,.account-support-icon { color:#f3d978 !important; }
+.account-whatsapp { border-color:rgba(243,217,120,.35) !important; }
+.service-promise {
+  background:linear-gradient(180deg,#fff,#fffdf7) !important;
+  border-bottom:1px solid rgba(216,182,76,.35) !important;
+}
+.service-promise-mark { color:#8d6811 !important; }
+.install-app-button { border-color:#f3d978 !important; }
+.install-dialog { border:1px solid rgba(216,182,76,.42) !important; }
+.install-dialog-close {
+  background:linear-gradient(135deg,#f1d477,#c49a2d) !important;
+  color:#102039 !important;
+}
+.install-success-mark { border-color:rgba(216,182,76,.35) !important; }
+.install-success-eyebrow { color:#9a741b !important; }
+.install-success-dialog .install-dialog-close {
+  background:linear-gradient(135deg,#f1d477,#c49a2d) !important;
+}
+.install-dialog-secondary { border-color:rgba(216,182,76,.35) !important; }
+.screen-loading { color:#64748b; }
+@media (max-width:560px) {
+  #root > div { box-shadow:none; }
+  header { padding-top:max(10px,env(safe-area-inset-top)) !important; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .quick-service-card,.account-panel,.account-quick-tile { animation:bo-fade-up .35s ease both; }
+}
