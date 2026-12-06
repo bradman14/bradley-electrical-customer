@@ -19,7 +19,7 @@ export function Card({ children, style, onClick }: { children: ReactNode; style?
     <div
       onClick={onClick}
       style={{
-        background: '#fff',
+        
         borderRadius: 'var(--radius-lg)',
         boxShadow: 'var(--shadow-card)',
         padding: 20,
