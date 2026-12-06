@@ -17,6 +17,25 @@ const SERVICE_ART: Record<string, { icon: string; accent: string; label: string 
   'access-control-systems': { icon: '🔐', accent: '#f3e8ff', label: 'Secure Entry Systems' },
 }
 
+
+const SERVICE_GROUPS = [
+  {
+    title: 'Electrical Services',
+    subtitle: 'Installations, maintenance, fault finding and repairs.',
+    ids: ['electrical-installation', 'electrical-maintenance', 'electrical-fault-diagnosis', 'electrical-repairs'],
+  },
+  {
+    title: 'Equipment & Solar Solutions',
+    subtitle: 'Repair, refurbishment and dependable backup power.',
+    ids: ['equipment-repair-refurbishment', 'solar-power-solutions'],
+  },
+  {
+    title: 'Security Systems',
+    subtitle: 'Integrated protection for homes, shops and business premises.',
+    ids: ['cctv-installation', 'electric-fence-systems', 'fire-alarm-systems', 'access-control-systems'],
+  },
+]
+
 function ServiceArtwork({ service, compact = false }: { service: Service; compact?: boolean }) {
   const art = SERVICE_ART[service.id] ?? { icon: '⚡', accent: '#dbeafe', label: service.name }
   return (
@@ -43,23 +62,39 @@ export function Services({ go, initialService }: { go: (tab: string) => void; in
   return (
     <Screen>
       <PageHeading>Our Services</PageHeading>
-      <p style={{ padding: '0 20px 20px', color: 'var(--text-body)', fontSize: 14 }}>
-        Practical electrical, solar and security services for residential and commercial properties. Select a service to learn more or send us a request.
+      <p style={{ padding: '0 20px 24px', color: 'var(--text-body)', fontSize: 14 }}>
+        Explore our specialist services for homes, shops and businesses across Mombasa. Choose a category to see how we can help.
       </p>
-      <div style={{ padding: '0 20px', display: 'grid', gap: 18 }}>
-        {SERVICES.map((service) => (
-          <article key={service.id} style={{ background: '#fff', border: '1px solid var(--neutral-200)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
-            <ServiceArtwork service={service} compact />
-            <div style={{ padding: 18 }}>
-              <h3 style={{ fontSize: 18, marginBottom: 6 }}>{service.name}</h3>
-              <p style={{ fontSize: 14, color: 'var(--text-body)', lineHeight: 1.5, marginBottom: 16 }}>{service.short}</p>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <ActionButton variant="outline" size="sm" onClick={() => setDetail(service)}>Explore Service</ActionButton>
-                <ActionButton size="sm" onClick={() => go('book')}>Request This Service</ActionButton>
+      <div style={{ padding: '0 20px 28px', display: 'grid', gap: 30 }}>
+        {SERVICE_GROUPS.map((group) => {
+          const groupServices = group.ids
+            .map((id) => SERVICES.find((service) => service.id === id))
+            .filter((service): service is Service => Boolean(service))
+          return (
+            <section key={group.title} aria-labelledby={`group-${group.title.replace(/\\W+/g, '-').toLowerCase()}`}>
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ color: 'var(--bo-gold-light, #e6c65c)', fontSize: 10, fontWeight: 800, letterSpacing: '.16em', textTransform: 'uppercase', marginBottom: 6 }}>B.O ELECTRICAL SOLUTIONS</div>
+                <h2 id={`group-${group.title.replace(/\\W+/g, '-').toLowerCase()}`} style={{ fontSize: 21, marginBottom: 5 }}>{group.title}</h2>
+                <p style={{ color: 'var(--text-body)', fontSize: 13, lineHeight: 1.5 }}>{group.subtitle}</p>
               </div>
-            </div>
-          </article>
-        ))}
+              <div style={{ display: 'grid', gap: 14 }}>
+                {groupServices.map((service) => (
+                  <article key={service.id} style={{ background: 'linear-gradient(145deg, var(--navy-800), var(--navy-900))', border: '1px solid rgba(212,175,55,.22)', borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-card)', overflow: 'hidden' }}>
+                    <ServiceArtwork service={service} compact />
+                    <div style={{ padding: 18 }}>
+                      <h3 style={{ color: '#fff', fontSize: 18, marginBottom: 6 }}>{service.name}</h3>
+                      <p style={{ color: 'var(--neutral-300)', fontSize: 14, lineHeight: 1.5, marginBottom: 16 }}>{service.short}</p>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        <ActionButton variant="outline" size="sm" onClick={() => setDetail(service)}>Explore Service</ActionButton>
+                        <ActionButton size="sm" onClick={() => go('book')}>Request This Service</ActionButton>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )
+        })}
       </div>
     </Screen>
   )
