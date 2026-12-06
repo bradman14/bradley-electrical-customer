@@ -40,7 +40,6 @@ function registerServiceWorker() {
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
   const [tab, setTab] = useState('home')
-  const [selectedService, setSelectedService] = useState<string | undefined>()
   const [unread, setUnread] = useState(false)
   const [showInstallInfo, setShowInstallInfo] = useState(false)
   const [showInstallChoice, setShowInstallChoice] = useState(false)
@@ -61,11 +60,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  function openService(id: string) {
-    setSelectedService(id)
-    setTab('services')
-    window.scrollTo({ top: 0, behavior: 'instant' })
-  }
 
   async function installApp() {
     if (appInstalled || isAppInstalled()) {
@@ -242,8 +236,8 @@ export default function App() {
 
       <main>
         <Suspense fallback={<div className="screen-loading"><Spinner size={28} /><span>Loading…</span></div>}>
-          {tab === 'home' && <Home go={go} openService={openService} />}
-          {tab === 'services' && <Services go={go} initialService={selectedService} />}
+          {tab === 'home' && <Home go={go} />}
+          {tab === 'services' && <Services go={go} />}
           {tab === 'book' && <Book go={go} />}
           {tab === 'track' && <Track go={go} />}
           {tab === 'messages' && <Messages go={go} />}
