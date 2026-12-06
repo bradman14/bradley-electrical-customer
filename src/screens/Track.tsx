@@ -26,12 +26,14 @@ export function Track({ go }: { go: (tab: string) => void }) {
 
   useEffect(() => {
     if (!stored || !token) return
+    let active = true
     ;(async () => {
       const { data, error } = await supabase
         .from('service_requests')
         .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
         .eq('id', stored.id)
         .maybeSingle()
+      if (!active) return
       if (error || !data) {
         setNotFound(true)
       } else {
@@ -39,6 +41,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
       }
       setLoading(false)
     })()
+    return () => { active = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
