@@ -45,6 +45,7 @@ export default function App() {
   const [showInstallChoice, setShowInstallChoice] = useState(false)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [appInstalled, setAppInstalled] = useState(false)
+  const [networkStatus, setNetworkStatus] = useState<'online' | 'offline' | 'restored'>(() => navigator.onLine ? 'online' : 'offline')
   const [installTitle, setInstallTitle] = useState('Install B.O Electrical')
   const [installHelp, setInstallHelp] = useState('')
   const seenMessages = useRef(0)
@@ -52,6 +53,26 @@ export default function App() {
   useEffect(() => {
     const timer = window.setTimeout(() => setShowSplash(false), 1100)
     return () => window.clearTimeout(timer)
+  }, [])
+
+  useEffect(() => {
+    let restoredTimer: number | undefined
+    const onOffline = () => {
+      if (restoredTimer !== undefined) window.clearTimeout(restoredTimer)
+      setNetworkStatus('offline')
+    }
+    const onOnline = () => {
+      setNetworkStatus('restored')
+      if (restoredTimer !== undefined) window.clearTimeout(restoredTimer)
+      restoredTimer = window.setTimeout(() => setNetworkStatus('online'), 3500)
+    }
+    window.addEventListener('offline', onOffline)
+    window.addEventListener('online', onOnline)
+    return () => {
+      window.removeEventListener('offline', onOffline)
+      window.removeEventListener('online', onOnline)
+      if (restoredTimer !== undefined) window.clearTimeout(restoredTimer)
+    }
   }, [])
 
   function go(next: string) {
@@ -196,6 +217,22 @@ export default function App() {
           <span aria-hidden="true">{appInstalled ? '✓' : '↓'}</span> {appInstalled ? 'Installed ✓' : 'Install Web App'}
         </button>
       </header>
+
+      {networkStatus !== 'online' && (
+        <div role="status" aria-live="polite" style={{
+          padding: '9px 16px',
+          textAlign: 'center',
+          fontSize: 12,
+          fontWeight: 600,
+          color: networkStatus === 'offline' ? '#ffe4a3' : '#b9f5d4',
+          background: networkStatus === 'offline' ? '#513b12' : '#123d2c',
+          borderBottom: '1px solid rgba(255,255,255,.12)',
+        }}>
+          {networkStatus === 'offline'
+            ? 'You are offline. Booking, messages and live tracking need an internet connection.'
+            : 'Connection restored. You are back online.'}
+        </div>
+      )}
 
       {showInstallChoice && (
         <div className="install-dialog-backdrop" role="presentation">
