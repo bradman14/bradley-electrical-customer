@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4a94ff"/>
-      <stop offset="1" stop-color="#22d3ee"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="115" fill="#081426"/>
-  <rect x="26" y="26" width="460" height="460" rx="94" fill="none" stroke="#1a3a66" stroke-width="8" opacity="0.6"/>
-  <path d="M292 88 L164 292 h84 L212 424 356 208 h-88 z" fill="url(#bolt)"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b5"/><stop offset=".48" stop-color="#dfbd68"/><stop offset="1" stop-color="#a77a27"/></linearGradient><linearGradient id="navy" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#193858"/><stop offset="1" stop-color="#050d19"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#navy)"/><rect x="24" y="24" width="464" height="464" rx="91" fill="none" stroke="url(#gold)" stroke-width="8"/><rect x="43" y="43" width="426" height="426" rx="75" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2"/><text x="250" y="329" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="218" font-weight="700" letter-spacing="-24" fill="#f7f3e8">B<tspan fill="url(#gold)">.</tspan>O</text><path d="M340 88 270 218h48l-42 111 112-158h-54l34-83z" fill="url(#gold)" stroke="#081426" stroke-width="5" stroke-linejoin="round"/></svg>
