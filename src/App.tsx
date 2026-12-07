@@ -3,7 +3,7 @@ import { SplashScreen } from './components/SplashScreen'
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt'
 import { Spinner } from './components/ui'
 import { Home, Logo } from './screens/Home'
-import { getStoredRequest, getStoredToken } from './lib/session'
+import { getStoredSession } from './lib/session'
 import { fetchCustomerMessages } from './lib/customer-api'
 
 const Services = lazy(() => import('./screens/Services').then((m) => ({ default: m.Services })))
@@ -131,22 +131,19 @@ export default function App() {
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
     window.addEventListener('appinstalled', onAppInstalled)
 
-    const stored = getStoredRequest()
-    if (!stored || !getStoredToken()) {
-      return () => {
-        window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt)
-        window.removeEventListener('appinstalled', onAppInstalled)
-      }
-    }
-
     let active = true
     let timer: number | undefined
     const checkUnread = async () => {
       if (document.visibilityState !== 'visible') return
-      const token = getStoredToken()
-      if (!token) return
+      // Read both values together on every poll. A customer may submit another
+      // request without reloading the app, replacing the saved request session.
+      const session = getStoredSession()
+      if (!session) {
+        setUnread(false)
+        return
+      }
       try {
-        const messages = await fetchCustomerMessages(stored.id, token)
+        const messages = await fetchCustomerMessages(session.request.id, session.token)
         if (!active) return
         const latest = messages[messages.length - 1]
         if (!latest || latest.sender !== 'business') return
