@@ -4,16 +4,6 @@ const TOKEN_KEY = 'bo_access_token'
 const REQUEST_KEY = 'bo_request_id'
 const REFERENCE_KEY = 'bo_reference'
 
-function randomToken(length: number): string {
-  const bytes = new Uint8Array(length)
-  crypto.getRandomValues(bytes)
-  let out = ''
-  for (let i = 0; i < length; i++) {
-    out += 'abcdefghijklmnopqrstuvwxyz0123456789'[bytes[i] % 36]
-  }
-  return out
-}
-
 export type StoredRequest = {
   id: string
   reference: string
