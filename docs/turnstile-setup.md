@@ -35,4 +35,4 @@ Before production release, apply the migration on an approved Supabase developme
 4. Missing, invalid, wrong-action, wrong-hostname, expired, and replayed photo tokens do not upload files.
 5. Failed attachment persistence cleans up uploaded objects; parallel uploads preserve all paths and enforce the five-photo cap.
 
-Do not merge the schema migration or deploy the new `bo-api` until these checks pass on the development branch and `TURNSTILE_SECRET` is configured.
+Do not merge the schema migration or deploy the new `bo-api` until these checks pass on the development branch and `TURNSTILE_SECRET` is configured. Customer CI also runs `deno check` for the Edge Function.
