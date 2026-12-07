@@ -1,4 +1,4 @@
-import { supabase, SERVICE_PHOTOS_BUCKET } from './supabase'
+import { customerAccess, SERVICE_PHOTOS_BUCKET } from './supabase'
 
 const TOKEN_KEY = 'bo_access_token'
 const REQUEST_KEY = 'bo_request_id'
@@ -46,7 +46,7 @@ export async function uploadPhotos(requestId: string, files: File[]): Promise<st
   for (const file of files) {
     const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
     const path = `${requestId}/${Date.now()}-${randomToken(8)}.${ext}`
-    const { error } = await supabase.storage
+    const { error } = await customerAccess.storage
       .from(SERVICE_PHOTOS_BUCKET)
       .upload(path, file, { contentType: file.type || 'image/jpeg' })
     if (error) throw error
