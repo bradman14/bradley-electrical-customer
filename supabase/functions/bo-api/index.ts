@@ -8,7 +8,7 @@ const ALLOWED_ORIGINS = new Set([
 ])
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 const MAX_MESSAGE_LENGTH = 2000
-const MAX_REQUEST_BODY_BYTES = MAX_PHOTO_BYTES + 64 * 1024
+const MAX_PHOTO_BODY_BYTES = MAX_PHOTO_BYTES * 5 + 64 * 1024
 const PHOTO_BUCKET = 'service-photos'
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -93,6 +93,144 @@ async function verifyCustomerRequest(requestId: string, token: string) {
   return { supabase, request: data as { id: string; access_token: string; photo_paths: string[] | null } }
 }
 
+type TurnstileVerification = 'valid' | 'invalid' | 'unavailable'
+
+async function verifyTurnstile(req: Request, token: unknown, action: 'booking' | 'photo_upload'): Promise<TurnstileVerification> {
+  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return 'invalid'
+
+  const secret = Deno.env.get('TURNSTILE_SECRET')
+  if (!secret) {
+    console.error('bo-api Turnstile secret is not configured')
+    return 'unavailable'
+  }
+  const expectedHostnames = new Set(
+    (Deno.env.get('TURNSTILE_HOSTNAMES') ?? 'bradley-electrical.bradleyodindo.workers.dev,app.boelectrical')
+      .split(',')
+      .map((hostname) => hostname.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  if (!expectedHostnames.size) {
+    console.error('bo-api Turnstile hostname allowlist is not configured')
+    return 'unavailable'
+  }
+
+  const payload = new URLSearchParams({ secret, response: token })
+  const remoteIp = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim()
+  if (remoteIp) payload.set('remoteip', remoteIp)
+
+  try {
+    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: payload,
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!response.ok) {
+      console.error('bo-api Turnstile Siteverify returned a non-success response')
+      return 'unavailable'
+    }
+    const result = await response.json() as { success?: boolean; action?: string; hostname?: string }
+    const hostname = typeof result.hostname === 'string' ? result.hostname.toLowerCase() : ''
+    return result.success === true && result.action === action && expectedHostnames.has(hostname)
+      ? 'valid'
+      : 'invalid'
+  } catch {
+    console.error('bo-api Turnstile Siteverify could not be reached')
+    return 'unavailable'
+  }
+}
+
+async function handleServiceRequestSubmit(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+  const body = await req.json().catch(() => null) as JsonObject | null
+  if (!body || typeof body.fields !== 'object' || body.fields === null || Array.isArray(body.fields)) {
+    return json(req, { error: 'The service request details are invalid.' }, 400)
+  }
+
+  const fields = body.fields as JsonObject
+  const customerName = typeof fields.customer_name === 'string' ? fields.customer_name.trim() : ''
+  const phone = typeof fields.phone === 'string' ? fields.phone.trim() : ''
+  const service = typeof fields.service === 'string' ? fields.service : ''
+  const propertyType = typeof fields.property_type === 'string' ? fields.property_type : ''
+  const location = typeof fields.location === 'string' ? fields.location.trim() : ''
+  const problem = typeof fields.problem === 'string' ? fields.problem.trim() : null
+  const latitude = fields.latitude
+  const longitude = fields.longitude
+  const allowedServices = new Set([
+    'Electrical Installation', 'Electrical Maintenance', 'Electrical Fault Diagnosis',
+    'Electrical Repairs', 'Equipment Repair & Refurbishment', 'Solar Power Solutions',
+    'CCTV Installation', 'Electric Fence Systems', 'Fire Alarm Systems', 'Access Control Systems',
+  ])
+  const allowedPropertyTypes = new Set([
+    'House', 'Apartment / Complex', 'Business / Office', 'Industrial / Warehouse', 'Other',
+  ])
+
+  if (customerName.length < 2 || customerName.length > 100) {
+    return json(req, { error: 'Your name must contain 2 to 100 characters.' }, 400)
+  }
+  if (!/^254(?:7|1)\d{8}$/.test(phone)) {
+    return json(req, { error: 'Enter a valid Kenyan mobile number.' }, 400)
+  }
+  if (!allowedServices.has(service) || !allowedPropertyTypes.has(propertyType)) {
+    return json(req, { error: 'Choose a valid service and property type.' }, 400)
+  }
+  if (location.length < 2 || location.length > 200) {
+    return json(req, { error: 'Your location must contain 2 to 200 characters.' }, 400)
+  }
+  if (problem !== null && problem.length > 2000) {
+    return json(req, { error: 'The problem description must be 2,000 characters or fewer.' }, 400)
+  }
+  const hasCoordinates = latitude !== null || longitude !== null
+  if (hasCoordinates && (
+    typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
+    || typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+  )) {
+    return json(req, { error: 'The GPS location is invalid. Please remove it and try again.' }, 400)
+  }
+
+  const verification = await verifyTurnstile(req, body.turnstile_token, 'booking')
+  if (verification === 'unavailable') return json(req, { error: 'Security verification is temporarily unavailable. Please try again.' }, 503)
+  if (verification !== 'valid') return json(req, { error: 'Security check failed. Please complete it again.' }, 403)
+
+  const supabase = getAdminClient()
+  let customerUser: { id: string; email?: string } | null = null
+  if (body.customer_jwt !== undefined && body.customer_jwt !== null && body.customer_jwt !== '') {
+    if (typeof body.customer_jwt !== 'string' || body.customer_jwt.length > 4096) {
+      return json(req, { error: 'Your customer session could not be verified.' }, 401)
+    }
+    const { data, error } = await supabase.auth.getUser(body.customer_jwt)
+    if (error || !data.user) return json(req, { error: 'Your customer session expired. Please sign in again.' }, 401)
+    customerUser = { id: data.user.id, email: data.user.email ?? undefined }
+  }
+
+  const accessToken = randomToken(48)
+  const reference = `BO-${randomToken(8)}`
+  const { data, error } = await supabase
+    .from('service_requests')
+    .insert({
+      access_token: accessToken,
+      reference,
+      customer_user_id: customerUser?.id ?? null,
+      customer_email: customerUser?.email ?? null,
+      ...fields,
+      customer_name: customerName,
+      phone,
+      service,
+      property_type: propertyType,
+      location,
+      problem,
+      latitude: hasCoordinates ? latitude : null,
+      longitude: hasCoordinates ? longitude : null,
+    })
+    .select('id, reference')
+    .single()
+  if (error || !data) {
+    console.error('bo-api customer request insert failed')
+    return json(req, { error: 'Your request could not be saved. Please try again.' }, 503)
+  }
+  return json(req, { id: data.id, reference: data.reference, access_token: accessToken }, 201)
+}
+
 async function handleCustomerMessages(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
   const body = await req.json().catch(() => null) as JsonObject | null
@@ -132,13 +270,11 @@ async function handleCustomerMessages(req: Request): Promise<Response> {
 
 async function handlePhotoUpload(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-  // Content-Length is optional for streamed/chunked requests. Validate it
-  // when supplied, then always enforce the actual File size below.
   const contentLengthHeader = req.headers.get('Content-Length')
   if (contentLengthHeader !== null) {
     const declaredLength = Number(contentLengthHeader)
-    if (!Number.isFinite(declaredLength) || declaredLength <= 0 || declaredLength > MAX_REQUEST_BODY_BYTES) {
-      return json(req, { error: 'Photo upload is too large. Each image must be 5 MB or less.' }, 413)
+    if (!Number.isFinite(declaredLength) || declaredLength <= 0 || declaredLength > MAX_PHOTO_BODY_BYTES) {
+      return json(req, { error: 'Photo uploads are too large. Each image must be 5 MB or less.' }, 413)
     }
   }
 
@@ -150,48 +286,74 @@ async function handlePhotoUpload(req: Request): Promise<Response> {
   }
   const requestId = form.get('request_id')
   const token = form.get('access_token')
-  const photo = form.get('photo')
-  if (!validRequestCredentials(requestId, token) || !(photo instanceof File)) {
-    return json(req, { error: 'A valid request ID, access token and photo are required.' }, 400)
+  const turnstileToken = form.get('turnstile_token')
+  const photos = form.getAll('photo')
+  if (!validRequestCredentials(requestId, token)
+      || photos.length < 1 || photos.length > 5
+      || photos.some((photo) => !(photo instanceof File))) {
+    return json(req, { error: 'A valid request, security check and 1 to 5 photos are required.' }, 400)
   }
-  if (!photo.size || photo.size > MAX_PHOTO_BYTES) {
+  const photoFiles = photos as File[]
+  if (photoFiles.some((photo) => !photo.size || photo.size > MAX_PHOTO_BYTES)) {
     return json(req, { error: 'Each image must be greater than 0 bytes and no larger than 5 MB.' }, 413)
   }
-  const format = PHOTO_FORMATS.find((candidate) => candidate.mime === photo.type.toLowerCase())
-  if (!format) return json(req, { error: 'Supported photo formats are JPEG, PNG and WebP.' }, 415)
-  const bytes = new Uint8Array(await photo.arrayBuffer())
-  if (!format.signature(bytes)) return json(req, { error: 'The selected file does not appear to be a valid JPEG, PNG or WebP image.' }, 415)
 
   const { supabase, request } = await verifyCustomerRequest(requestId, token)
   const existingPaths = Array.isArray(request.photo_paths) ? request.photo_paths : []
-  if (existingPaths.length >= 5) return json(req, { error: 'This request already has the maximum of 5 photos.' }, 409)
+  if (existingPaths.length + photoFiles.length > 5) {
+    return json(req, { error: 'This request can have no more than 5 photos.' }, 409)
+  }
+  const verification = await verifyTurnstile(req, turnstileToken, 'photo_upload')
+  if (verification === 'unavailable') return json(req, { error: 'Security verification is temporarily unavailable. Please try again.' }, 503)
+  if (verification !== 'valid') return json(req, { error: 'Security check failed. Please complete it again.' }, 403)
 
-  const path = `${requestId}/${crypto.randomUUID()}.${format.extension}`
-  const { error: uploadError } = await supabase.storage.from(PHOTO_BUCKET).upload(path, bytes, {
-    contentType: format.mime,
-    cacheControl: '3600',
-    upsert: false,
-  })
-  if (uploadError) {
-    console.error('bo-api private photo storage upload failed')
-    return json(req, { error: 'The photo could not be stored securely. Please try again.' }, 503)
+  const uploadedPaths: string[] = []
+  for (const photo of photoFiles) {
+    const format = PHOTO_FORMATS.find((candidate) => candidate.mime === photo.type.toLowerCase())
+    if (!format) {
+      await cleanupUploadedPhotos(supabase, uploadedPaths)
+      return json(req, { error: 'Supported photo formats are JPEG, PNG and WebP.' }, 415)
+    }
+    const bytes = new Uint8Array(await photo.arrayBuffer())
+    if (!format.signature(bytes)) {
+      await cleanupUploadedPhotos(supabase, uploadedPaths)
+      return json(req, { error: 'A selected file does not appear to be a valid JPEG, PNG or WebP image.' }, 415)
+    }
+
+    const path = `${requestId}/${crypto.randomUUID()}.${format.extension}`
+    const { error: uploadError } = await supabase.storage.from(PHOTO_BUCKET).upload(path, bytes, {
+      contentType: format.mime,
+      cacheControl: '3600',
+      upsert: false,
+    })
+    if (uploadError) {
+      await cleanupUploadedPhotos(supabase, uploadedPaths)
+      console.error('bo-api private photo storage upload failed')
+      return json(req, { error: 'The photos could not be stored securely. Please try again.' }, 503)
+    }
+    uploadedPaths.push(path)
   }
 
-  const { data: attached, error: updateError } = await supabase.rpc('bo_append_customer_photo', {
+  const { data: attached, error: updateError } = await supabase.rpc('bo_append_customer_photos', {
     p_request_id: requestId,
     p_access_token: token,
-    p_photo_path: path,
+    p_photo_paths: uploadedPaths,
   })
   if (updateError || attached !== true) {
-    const { error: cleanupError } = await supabase.storage.from(PHOTO_BUCKET).remove([path])
-    if (cleanupError) console.error('bo-api unattached photo cleanup failed')
+    await cleanupUploadedPhotos(supabase, uploadedPaths)
     if (updateError) {
       console.error('bo-api photo path persistence failed')
-      return json(req, { error: 'The photo could not be attached securely. Please try again.' }, 503)
+      return json(req, { error: 'The photos could not be attached securely. Please try again.' }, 503)
     }
-    return json(req, { error: 'This request already has the maximum of 5 photos.' }, 409)
+    return json(req, { error: 'This request can have no more than 5 photos.' }, 409)
   }
-  return json(req, { path }, 201)
+  return json(req, { paths: uploadedPaths }, 201)
+}
+
+async function cleanupUploadedPhotos(supabase: ReturnType<typeof getAdminClient>, paths: string[]) {
+  if (!paths.length) return
+  const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(paths)
+  if (error) console.error('bo-api unattached photo cleanup failed')
 }
 
 function randomToken(length: number): string {
@@ -222,6 +384,7 @@ Deno.serve(async (req: Request) => {
       const tokenHash = await sha256Hex(token)
       return json(req, { token, tokenHash })
     }
+    if (action === 'submit-service-request') return await handleServiceRequestSubmit(req)
     if (action === 'customer-messages') return await handleCustomerMessages(req)
     if (action === 'upload-request-photo') return await handlePhotoUpload(req)
     return json(req, { error: 'Not found' }, 404)
