@@ -1,8 +1,15 @@
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-const apiUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/bo-api`;
+function getClientConfig() {
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+  if (!supabaseUrl || !anonKey) throw new Error("Supabase configuration missing");
+  return {
+    apiUrl: `${supabaseUrl.replace(/\/$/, "")}/functions/v1/bo-api`,
+    anonKey,
+  };
+}
 
 async function apiRequest(path: string, init: RequestInit) {
+  const { apiUrl, anonKey } = getClientConfig();
   const headers = new Headers(init.headers);
   headers.set("apikey", anonKey);
   const response = await fetch(`${apiUrl}/${path}`, {
