@@ -21,8 +21,11 @@ export type CustomerMessage = {
 };
 
 export async function fetchCustomerMessages(requestId: string, token: string): Promise<CustomerMessage[]> {
-  const query = new URLSearchParams({ request_id: requestId, access_token: token });
-  const result = await apiRequest(`customer-messages?${query.toString()}`, { method: "GET" });
+  const result = await apiRequest("customer-messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "list", request_id: requestId, access_token: token }),
+  });
   return result.messages ?? [];
 }
 
