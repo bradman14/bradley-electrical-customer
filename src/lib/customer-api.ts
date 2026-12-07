@@ -1,6 +1,6 @@
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-const apiUrl = `${supabaseUrl.replace(/\\/$/, "")}/functions/v1/bo-api`;
+const apiUrl = `${supabaseUrl.replace(/\\/+$/, "")}/functions/v1/bo-api`;
 
 async function apiRequest(path: string, init: RequestInit) {
   const headers = new Headers(init.headers);
