@@ -27,7 +27,7 @@ export function TurnstileWidget({
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [loadError, setLoadError] = useState(false)
-  const sitekey = import.meta.env.VITE_TURNSTILE_SITEKEY
+  const sitekey = import.meta.env.VITE_TURNSTILE_SITEKEY ?? ''
 
   useEffect(() => {
     let cancelled = false
