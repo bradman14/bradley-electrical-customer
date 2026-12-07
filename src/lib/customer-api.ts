@@ -3,7 +3,7 @@ function getClientConfig() {
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   if (!supabaseUrl || !anonKey) throw new Error("Supabase configuration missing");
   return {
-    apiUrl: `${supabaseUrl.replace(/\\/$/, "")}/functions/v1/bo-api`,
+    apiUrl: `${supabaseUrl.replace(/\/$/, "")}/functions/v1/bo-api`,
     anonKey,
   };
 }
