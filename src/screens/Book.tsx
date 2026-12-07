@@ -364,15 +364,6 @@ async function ensureRequestRow(args: {
   return { id: created.id, reference: created.reference, photoError }
 }
 
-function randomToken(length: number): string {
-  const bytes = new Uint8Array(length)
-  crypto.getRandomValues(bytes)
-  let out = ''
-  for (let i = 0; i < length; i++) {
-    out += 'abcdefghijklmnopqrstuvwxyz0123456789'[bytes[i] % 36]
-  }
-  return out
-}
 
 function ConfirmScreen({ reference, photoError, onTrack, onHome }: { reference: string; photoError: string | null; onTrack: () => void; onHome: () => void }) {
   return (
