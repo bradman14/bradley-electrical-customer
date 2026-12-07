@@ -4,7 +4,7 @@ import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
 import { storeRequest, uploadPhotos } from '../lib/session'
-import { supabase } from '../lib/supabase'
+import { customerAccess, supabase } from '../lib/supabase'
 
 type Submitted = {
   reference: string
@@ -341,7 +341,7 @@ async function ensureRequestRow(args: {
   if (photos.length > 0) {
     try {
       const paths = await uploadPhotos(created.id, photos)
-      const { error: photoError } = await supabase
+      const { error: photoError } = await customerAccess
         .from('service_requests')
         .update({ photo_paths: paths })
         .eq('id', created.id)
