@@ -212,7 +212,6 @@ async function handleServiceRequestSubmit(req: Request): Promise<Response> {
       reference,
       customer_user_id: customerUser?.id ?? null,
       customer_email: customerUser?.email ?? null,
-      ...fields,
       customer_name: customerName,
       phone,
       service,
