@@ -4,7 +4,7 @@ import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
 import { storeRequest, uploadPhotos } from '../lib/session'
-import { customerAccess, supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 
 type Submitted = {
   reference: string
@@ -340,12 +340,7 @@ async function ensureRequestRow(args: {
   let photosFailed = false
   if (photos.length > 0) {
     try {
-      const paths = await uploadPhotos(created.id, photos)
-      const { error: photoError } = await customerAccess
-        .from('service_requests')
-        .update({ photo_paths: paths })
-        .eq('id', created.id)
-      if (photoError) { photosFailed = true; console.warn('Customer request was saved, but photos could not be attached.', photoError) }
+      await uploadPhotos(created.id, photos)
     } catch (photoError) {
       photosFailed = true
       console.warn('Customer request was saved, but photos could not be uploaded.', photoError)
