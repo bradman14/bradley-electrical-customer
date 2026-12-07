@@ -54,9 +54,21 @@ function json(req: Request, body: JsonObject, status = 200): Response {
 
 function getAdminClient() {
   const url = Deno.env.get('SUPABASE_URL')
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-  if (!url || !serviceRoleKey) throw new Error('Required server configuration is unavailable')
-  return createClient(url, serviceRoleKey, {
+  // Keep compatibility with the live project's configured secret bundle.
+  // A standalone service-role key is also supported for other environments.
+  let secretKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')
+  const secretBundle = Deno.env.get('SUPABASE_SECRET_KEYS')
+  if (!secretKey && secretBundle) {
+    try {
+      const parsed = JSON.parse(secretBundle) as Record<string, unknown>
+      const candidate = parsed.default
+      if (typeof candidate === 'string') secretKey = candidate
+    } catch {
+      throw new Error('The configured Supabase secret bundle is invalid')
+    }
+  }
+  if (!url || !secretKey) throw new Error('Required server configuration is unavailable')
+  return createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   })
 }
@@ -122,9 +134,14 @@ async function handleCustomerMessages(req: Request): Promise<Response> {
 
 async function handlePhotoUpload(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-  const declaredLength = Number(req.headers.get('Content-Length'))
-  if (!Number.isFinite(declaredLength) || declaredLength <= 0 || declaredLength > MAX_REQUEST_BODY_BYTES) {
-    return json(req, { error: 'Photo upload is too large or could not be validated. Each image must be 5 MB or less.' }, 413)
+  // Content-Length is optional for streamed/chunked requests. Validate it
+  // when supplied, then always enforce the actual File size below.
+  const contentLengthHeader = req.headers.get('Content-Length')
+  if (contentLengthHeader !== null) {
+    const declaredLength = Number(contentLengthHeader)
+    if (!Number.isFinite(declaredLength) || declaredLength <= 0 || declaredLength > MAX_REQUEST_BODY_BYTES) {
+      return json(req, { error: 'Photo upload is too large. Each image must be 5 MB or less.' }, 413)
+    }
   }
 
   let form: FormData
@@ -189,11 +206,48 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+async function handleLegacyUpload(req: Request): Promise<Response> {
+  const form = await req.formData()
+  const photo = form.get('photo')
+  if (!(photo instanceof File)) return json(req, { error: 'No photo was uploaded.' }, 400)
+  if (!photo.size || photo.size > MAX_PHOTO_BYTES) return json(req, { error: 'Photo must be between 1 byte and 5 MB.' }, 413)
+  const format = PHOTO_FORMATS.find((candidate) => candidate.mime === photo.type.toLowerCase())
+  if (!format) return json(req, { error: 'Only JPEG, PNG and WebP images are allowed.' }, 415)
+  const bytes = new Uint8Array(await photo.arrayBuffer())
+  if (!format.signature(bytes)) return json(req, { error: 'The selected file is not a valid supported image.' }, 415)
+  const fileName = `${Date.now()}-${crypto.randomUUID()}.${format.extension}`
+  const { error } = await getAdminClient().storage.from(PHOTO_BUCKET).upload(fileName, bytes, {
+    contentType: format.mime,
+    cacheControl: '3600',
+    upsert: false,
+  })
+  if (error) return json(req, { error: 'Could not upload photo.' }, 503)
+  return json(req, { message: 'Photo uploaded successfully!', fileName }, 201)
+}
+
+async function handleLegacyServiceRequest(req: Request): Promise<Response> {
+  const body = await req.json().catch(() => null) as JsonObject | null
+  if (!body) return json(req, { error: 'A valid JSON request is required.' }, 400)
+  const { name, phone, service, property, location, problem, photo_url, latitude, longitude } = body
+  if (!name || !phone || !service || !location) {
+    return json(req, { error: 'Name, phone, service and location are required.' }, 400)
+  }
+  const { data, error } = await getAdminClient().from('service_requests').insert([{
+    customer_name: name, phone, service, property_type: property, location, problem,
+    photo_url, latitude: latitude ?? null, longitude: longitude ?? null,
+  }]).select().single()
+  if (error || !data) return json(req, { error: 'Could not save service request.' }, 503)
+  return json(req, { message: 'Service request received successfully!', request: data }, 201)
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) })
 
   const action = new URL(req.url).pathname.split('/').filter(Boolean).pop()
   try {
+    if (req.method === 'GET' && ['', 'bo-api', 'health', 'api'].includes(action ?? '')) {
+      return json(req, { status: 'OK', service: 'B.O Electrical Solutions Backend' })
+    }
     if (action === 'issue-access-token') {
       if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
       const token = randomToken(48)
@@ -202,6 +256,12 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'customer-messages') return await handleCustomerMessages(req)
     if (action === 'upload-request-photo') return await handlePhotoUpload(req)
+    if (['upload-photo', 'api-upload-photo'].includes(action ?? '') && req.method === 'POST') {
+      return await handleLegacyUpload(req)
+    }
+    if (['service-requests', 'api-service-requests'].includes(action ?? '') && req.method === 'POST') {
+      return await handleLegacyServiceRequest(req)
+    }
     return json(req, { error: 'Not found' }, 404)
   } catch (error) {
     if (error instanceof Response) return json(req, { error: await error.text() }, error.status)
