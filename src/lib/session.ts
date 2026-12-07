@@ -19,6 +19,14 @@ export function getStoredRequest(): StoredRequest | null {
   return id && reference ? { id, reference } : null
 }
 
+// Read the request and its token together so callers cannot accidentally pair
+// a newly saved token with an older request ID.
+export function getStoredSession(): { request: StoredRequest; token: string } | null {
+  const request = getStoredRequest()
+  const token = getStoredToken()
+  return request && token ? { request, token } : null
+}
+
 export function storeRequest(token: string, request: StoredRequest) {
   localStorage.setItem(TOKEN_KEY, token)
   localStorage.setItem(REQUEST_KEY, request.id)
@@ -31,8 +39,7 @@ export function clearStoredRequest() {
   localStorage.removeItem(REFERENCE_KEY)
 }
 
-export async function uploadPhotos(requestId: string, files: File[]): Promise<string[]> {
-  const token = getStoredToken()
+export async function uploadPhotos(requestId: string, token: string, files: File[]): Promise<string[]> {
   if (!token) throw new Error('Your request session has expired. Please submit the request again.')
   const paths: string[] = []
   const failures: string[] = []
