@@ -1,6 +1,6 @@
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
-const apiUrl = `${supabaseUrl.endsWith("/") ? supabaseUrl.slice(0, -1) : supabaseUrl}/functions/v1/bo-api`;
+const apiUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/bo-api`;
 
 async function apiRequest(path: string, init: RequestInit) {
   const headers = new Headers(init.headers);
@@ -11,8 +11,11 @@ async function apiRequest(path: string, init: RequestInit) {
     cache: "no-store",
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || "Could not contact B.O Electrical.");
-  return payload;
+  if (!response.ok) {
+    const message = typeof payload.error === "string" ? payload.error : "Could not contact B.O Electrical.";
+    throw new Error(message);
+  }
+  return payload as Record<string, unknown>;
 }
 
 export type CustomerMessage = {
@@ -28,7 +31,8 @@ export async function fetchCustomerMessages(requestId: string, token: string): P
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "list", request_id: requestId, access_token: token }),
   });
-  return result.messages ?? [];
+  if (!Array.isArray(result.messages)) return [];
+  return result.messages as CustomerMessage[];
 }
 
 export async function sendCustomerMessage(requestId: string, token: string, body: string): Promise<CustomerMessage> {
@@ -37,7 +41,8 @@ export async function sendCustomerMessage(requestId: string, token: string, body
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id: requestId, access_token: token, body }),
   });
-  return result.message;
+  if (!result.message || typeof result.message !== "object") throw new Error("The message was not confirmed by the server.");
+  return result.message as CustomerMessage;
 }
 
 export async function uploadRequestPhoto(requestId: string, token: string, file: File): Promise<string> {
@@ -46,5 +51,8 @@ export async function uploadRequestPhoto(requestId: string, token: string, file:
   form.set("access_token", token);
   form.set("photo", file);
   const result = await apiRequest("upload-request-photo", { method: "POST", body: form });
+  if (typeof result.path !== "string" || !result.path.startsWith(`${requestId}/`)) {
+    throw new Error("The photo upload response was invalid.");
+  }
   return result.path;
 }

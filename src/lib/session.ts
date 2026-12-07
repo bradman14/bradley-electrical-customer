@@ -35,8 +35,18 @@ export async function uploadPhotos(requestId: string, files: File[]): Promise<st
   const token = getStoredToken()
   if (!token) throw new Error('Your request session has expired. Please submit the request again.')
   const paths: string[] = []
-  for (const file of files) {
-    paths.push(await uploadRequestPhoto(requestId, token, file))
+  const failures: string[] = []
+  for (const [index, file] of files.entries()) {
+    try {
+      paths.push(await uploadRequestPhoto(requestId, token, file))
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Upload failed.'
+      failures.push(`Photo ${index + 1}: ${reason}`)
+    }
+  }
+  if (failures.length) {
+    const uploaded = paths.length
+    throw new Error(`${uploaded} of ${files.length} photo${files.length === 1 ? '' : 's'} uploaded. ${failures.join(' ')}`)
   }
   return paths
 }

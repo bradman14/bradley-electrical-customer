@@ -6,6 +6,7 @@ export function PwaUpdatePrompt() {
   const updateServiceWorker = useRef<((reloadPage?: boolean) => Promise<void>) | null>(null)
 
   useEffect(() => {
+    let cleanupRegistration: (() => void) | undefined
     updateServiceWorker.current = registerSW({
       immediate: true,
       onNeedRefresh() {
@@ -14,45 +15,31 @@ export function PwaUpdatePrompt() {
       onRegisteredSW(_url, registration) {
         if (!registration) return
 
-        // A waiting worker means a newer app version is already downloaded.
         if (registration.waiting && navigator.serviceWorker.controller) {
           setUpdateAvailable(true)
         }
 
-        // Force a check on every app launch instead of waiting for the browser's
-        // normal periodic service-worker update check.
-        if (navigator.onLine) {
-          void registration.update().catch((error) => {
-            console.warn('B.O app update check failed:', error)
-          })
-        }
-
-        const interval = window.setInterval(() => {
+        const checkForUpdate = () => {
           if (navigator.onLine) {
             void registration.update().catch((error) => {
               console.warn('B.O app update check failed:', error)
             })
           }
-        }, 30 * 60 * 1000)
-
-        const checkOnReturn = () => {
-          if (document.visibilityState === 'visible' && navigator.onLine) {
-            void registration.update().catch((error) => {
-              console.warn('B.O app update check failed:', error)
-            })
-          }
         }
-        document.addEventListener('visibilitychange', checkOnReturn)
+        checkForUpdate()
 
-        return () => {
+        const interval = window.setInterval(checkForUpdate, 30 * 60 * 1000)
+        document.addEventListener('visibilitychange', checkForUpdate)
+        cleanupRegistration = () => {
           window.clearInterval(interval)
-          document.removeEventListener('visibilitychange', checkOnReturn)
+          document.removeEventListener('visibilitychange', checkForUpdate)
         }
       },
       onRegisterError(error) {
         console.warn('B.O app update registration failed:', error)
       },
     })
+    return () => cleanupRegistration?.()
   }, [])
 
   if (!updateAvailable) return null
@@ -85,29 +72,14 @@ export function PwaUpdatePrompt() {
         <button
           type="button"
           onClick={() => void updateServiceWorker.current?.(true)}
-          style={{
-            border: 0,
-            borderRadius: 10,
-            padding: '10px 16px',
-            background: '#d7b266',
-            color: '#081426',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
+          style={{ border: 0, borderRadius: 10, padding: '10px 16px', background: '#d7b266', color: '#081426', fontWeight: 700, cursor: 'pointer' }}
         >
           Update now
         </button>
         <button
           type="button"
           onClick={() => setUpdateAvailable(false)}
-          style={{
-            border: '1px solid rgba(255,255,255,.28)',
-            borderRadius: 10,
-            padding: '10px 14px',
-            background: 'transparent',
-            color: '#fff',
-            cursor: 'pointer',
-          }}
+          style={{ border: '1px solid rgba(255,255,255,.28)', borderRadius: 10, padding: '10px 14px', background: 'transparent', color: '#fff', cursor: 'pointer' }}
         >
           Later
         </button>
