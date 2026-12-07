@@ -342,7 +342,7 @@ async function ensureRequestRow(args: {
     try {
       await uploadPhotos(created.id, newToken, photos)
     } catch (uploadError) {
-      photoError = uploadError instanceof Error ? uploadError.message : 'One or more photos could not be attached.'
+      photoError = 'Photos could not be attached just now. Your service request is safely received. Please send the photos to our team on WhatsApp so we can review them.'
       console.warn('Customer request was saved, but photos could not be uploaded.', uploadError)
     }
   }
@@ -390,7 +390,7 @@ function ConfirmScreen({ reference, photoError, onTrack, onHome }: { reference: 
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 14 }}>
           Keep this reference to track your request. Our team will contact you to confirm availability and next steps.
         </p>
-        {photoError && <div role="status" style={{ color: 'var(--error)', background: 'rgba(220,38,38,0.08)', padding: 12, borderRadius: 10, fontSize: 13, marginBottom: 18 }}><strong>Your request was received, but some photos could not be attached.</strong><p style={{ marginTop: 6 }}>{photoError}</p><p style={{ marginTop: 6 }}>You can send the missing photos to our team on WhatsApp.</p></div>}
+        {photoError && <div role="status" style={{ color: 'var(--navy-900)', background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.35)', padding: 14, borderRadius: 10, fontSize: 13, marginBottom: 18 }}><strong>Your request is confirmed.</strong><p style={{ marginTop: 6 }}>{photoError}</p><a href="https://wa.me/254713616932" target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, color: 'var(--navy-900)', fontWeight: 700, textDecoration: 'underline' }}>Send photos on WhatsApp</a></div>}
         <p style={{ color: 'var(--text-body)', fontSize: 12, marginBottom: 24 }}>Preferred dates and times are requests only and are subject to confirmation.</p>
         <div style={{ display: 'grid', gap: 12, maxWidth: 340, margin: '0 auto' }}>
           <ActionButton size="lg" full onClick={onTrack}>Track My Request</ActionButton>
