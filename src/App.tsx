@@ -4,7 +4,7 @@ import { PwaUpdatePrompt } from './components/PwaUpdatePrompt'
 import { Spinner } from './components/ui'
 import { Home, Logo } from './screens/Home'
 import { getStoredRequest, getStoredToken } from './lib/session'
-import { supabase } from './lib/supabase'
+import { customerAccess } from './lib/supabase'
 
 const Services = lazy(() => import('./screens/Services').then((m) => ({ default: m.Services })))
 const Book = lazy(() => import('./screens/Book').then((m) => ({ default: m.Book })))
@@ -143,7 +143,7 @@ export default function App() {
     let timer: number | undefined
     const checkUnread = async () => {
       if (document.visibilityState !== 'visible') return
-      const { data } = await supabase
+      const { data } = await customerAccess
         .from('request_messages')
         .select('sender, created_at')
         .eq('request_id', stored.id)
