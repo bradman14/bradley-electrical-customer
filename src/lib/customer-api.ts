@@ -52,14 +52,54 @@ export async function sendCustomerMessage(requestId: string, token: string, body
   return result.message as CustomerMessage;
 }
 
-export async function uploadRequestPhoto(requestId: string, token: string, file: File): Promise<string> {
+export type CreatedServiceRequest = {
+  id: string;
+  reference: string;
+  access_token: string;
+};
+
+export async function createCustomerServiceRequest(input: {
+  fields: Record<string, unknown>;
+  turnstileToken: string;
+  customerJwt?: string | null;
+}): Promise<CreatedServiceRequest> {
+  const result = await apiRequest("submit-service-request", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fields: input.fields,
+      turnstile_token: input.turnstileToken,
+      customer_jwt: input.customerJwt ?? null,
+    }),
+  });
+  if (
+    typeof result.id !== "string"
+    || typeof result.reference !== "string"
+    || typeof result.access_token !== "string"
+  ) {
+    throw new Error("The request confirmation from the server was invalid.");
+  }
+  return { id: result.id, reference: result.reference, access_token: result.access_token };
+}
+
+export async function uploadRequestPhotos(
+  requestId: string,
+  token: string,
+  files: File[],
+  turnstileToken: string,
+): Promise<string[]> {
   const form = new FormData();
   form.set("request_id", requestId);
   form.set("access_token", token);
-  form.set("photo", file);
+  form.set("turnstile_token", turnstileToken);
+  for (const file of files) form.append("photo", file, file.name);
   const result = await apiRequest("upload-request-photo", { method: "POST", body: form });
-  if (typeof result.path !== "string" || !result.path.startsWith(`${requestId}/`)) {
+  if (
+    !Array.isArray(result.paths)
+    || result.paths.length !== files.length
+    || result.paths.some((path) => typeof path !== "string" || !path.startsWith(`${requestId}/`))
+  ) {
     throw new Error("The photo upload response was invalid.");
   }
-  return result.path;
+  return result.paths as string[];
 }

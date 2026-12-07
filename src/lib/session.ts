@@ -1,4 +1,4 @@
-import { uploadRequestPhoto } from './customer-api'
+import { uploadRequestPhotos } from './customer-api'
 
 const TOKEN_KEY = 'bo_access_token'
 const REQUEST_KEY = 'bo_request_id'
@@ -39,21 +39,13 @@ export function clearStoredRequest() {
   localStorage.removeItem(REFERENCE_KEY)
 }
 
-export async function uploadPhotos(requestId: string, token: string, files: File[]): Promise<string[]> {
+export async function uploadPhotos(
+  requestId: string,
+  token: string,
+  files: File[],
+  turnstileToken: string,
+): Promise<string[]> {
   if (!token) throw new Error('Your request session has expired. Please submit the request again.')
-  const paths: string[] = []
-  const failures: string[] = []
-  for (const [index, file] of files.entries()) {
-    try {
-      paths.push(await uploadRequestPhoto(requestId, token, file))
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Upload failed.'
-      failures.push(`Photo ${index + 1}: ${reason}`)
-    }
-  }
-  if (failures.length) {
-    const uploaded = paths.length
-    throw new Error(`${uploaded} of ${files.length} photo${files.length === 1 ? '' : 's'} uploaded. ${failures.join(' ')}`)
-  }
-  return paths
+  if (!turnstileToken) throw new Error('Complete the photo security check before uploading.')
+  return uploadRequestPhotos(requestId, token, files, turnstileToken)
 }
