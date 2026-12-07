@@ -21,4 +21,11 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   realtime: { params: { eventsPerSecond: 5 } },
 })
 
+// Token-scoped customer operations must use the anon role even when the
+// customer is signed in. The database RLS policies validate bo_access_token.
+export const customerAccess = createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: tokenAwareFetch },
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+})
+
 export const SERVICE_PHOTOS_BUCKET = 'service-photos'
