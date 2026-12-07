@@ -22,19 +22,19 @@
     <meta property="og:site_name" content="B.O Electrical Solutions" />
     <meta property="og:title" content="B.O Electrical Solutions | Powering the Next Generation" />
     <meta property="og:description" content="Professional electrical installation, maintenance, repairs, solar power and security solutions." />
-    <meta property="og:url" content="https://bradley-electrical-customer.bradleyodindo.workers.dev/" />
-    <meta property="og:image" content="https://bradley-electrical-customer.bradleyodindo.workers.dev/pwa-512.png" />
-    <meta property="og:image:secure_url" content="https://bradley-electrical-customer.bradleyodindo.workers.dev/pwa-512.png" />
+    <meta property="og:url" content="https://bradley-electrical.bradleyodindo.workers.dev/" />
+    <meta property="og:image" content="https://bradley-electrical.bradleyodindo.workers.dev/pwa-512.png" />
+    <meta property="og:image:secure_url" content="https://bradley-electrical.bradleyodindo.workers.dev/pwa-512.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="512" />
     <meta property="og:image:height" content="512" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="B.O Electrical Solutions | Powering the Next Generation" />
-    <meta name="twitter:description" content="Professional electrical installation, maintenance, repairs, solar power and security solutions." />
-    <meta name="twitter:image" content="https://bradley-electrical-customer.bradleyodindo.workers.dev/pwa-512.png" />
+    <meta name="twitter:description" content="Professional electrical installation, maintenance, repairs, solar and security solutions." />
+    <meta name="twitter:image" content="https://bradley-electrical.bradleyodindo.workers.dev/pwa-512.png" />
     <style>
       html,body{margin:0;min-height:100%;background:#081426}
-      #boot-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,#172f50 0%,#081426 62%,#040b15 100%);color:#fff;font-family:system-ui,-apple-system,sans-serif;text-align:center}
+      #boot-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 40%,#172f50 0%,#081426 62%,#040b15 100%);color:#fff;font-family:Inter,system-ui,sans-serif;text-align:center}
       .boot-inner{padding:24px}
       .boot-mark{font-size:76px;font-weight:800;letter-spacing:-8px;color:#fff;text-shadow:0 0 28px #258dff}
       .boot-mark span{color:#dfbd68}
@@ -56,12 +56,17 @@
           <div class="boot-name">B.O ELECTRICAL SOLUTIONS</div>
           <div class="boot-tag">POWERING THE NEXT GENERATION</div>
           <div class="boot-track"></div>
-          <div id="boot-help">The app is taking longer than expected.<br><div><button type="button" onclick="window.location.reload()">Reload app</button></div></div>
+          <div id="boot-help">The app is taking longer than expected or could not start.<br><button type="button" onclick="window.location.reload()">Reload app</button></div>
         </div>
       </div>
     </div>
     <script>
-      window.setTimeout(function(){var help=document.getElementById('boot-help');if(help)help.style.display='block'},7000);
+      (function(){
+        var showHelp=function(){var help=document.getElementById('boot-help');if(help)help.style.display='block'};
+        window.setTimeout(showHelp,7000);
+        window.addEventListener('error',showHelp);
+        window.addEventListener('unhandledrejection',showHelp);
+      })();
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase'
 
 type Submitted = {
   reference: string
-  photosFailed: boolean
+  photoError: string | null
 }
 
 export function Book({ go }: { go: (tab: string) => void }) {
@@ -41,12 +41,12 @@ export function Book({ go }: { go: (tab: string) => void }) {
 
   function addPhotos(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? [])
-    const allowed = selected.filter((file) => file.type.startsWith('image/') && file.size <= 5 * 1024 * 1024)
+    const allowed = selected.filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type.toLowerCase()) && file.size > 0 && file.size <= 5 * 1024 * 1024)
     const remaining = Math.max(0, 5 - photos.length)
     const accepted = allowed.slice(0, remaining)
     const messages: string[] = []
 
-    if (selected.length !== allowed.length) messages.push('Only image files up to 5 MB each can be attached.')
+    if (selected.length !== allowed.length) messages.push('Only JPEG, PNG or WebP photos up to 5 MB each can be attached.')
     if (allowed.length > remaining) messages.push('You can attach up to 5 photos. Remove a photo to add another.')
     if (remaining === 0 && selected.length > 0) messages.push('You have reached the 5-photo limit.')
 
@@ -111,7 +111,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
         },
         photos,
       })
-      setSubmitted({ reference: created.reference, photosFailed: created.photosFailed })
+      setSubmitted({ reference: created.reference, photoError: created.photoError })
       setStep('confirm')
     } catch {
       setError('We could not submit your request. Please check your connection and try again.')
@@ -124,7 +124,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
     return (
       <ConfirmScreen
         reference={submitted.reference}
-        photosFailed={submitted.photosFailed}
+        photoError={submitted.photoError}
         onTrack={() => go('track')}
         onHome={() => go('home')}
       />
@@ -306,7 +306,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 async function ensureRequestRow(args: {
   fields: Record<string, unknown>
   photos: File[]
-}): Promise<{ id: string; reference: string; photosFailed: boolean }> {
+}): Promise<{ id: string; reference: string; photoError: string | null }> {
   const { fields, photos } = args
   const newToken = randomToken(48)
   const reference = `BO-${randomToken(8).toUpperCase()}`
@@ -337,17 +337,17 @@ async function ensureRequestRow(args: {
 
   storeRequest(newToken, { id: created.id, reference: created.reference })
 
-  let photosFailed = false
+  let photoError: string | null = null
   if (photos.length > 0) {
     try {
-      await uploadPhotos(created.id, photos)
-    } catch (photoError) {
-      photosFailed = true
-      console.warn('Customer request was saved, but photos could not be uploaded.', photoError)
+      await uploadPhotos(created.id, newToken, photos)
+    } catch (uploadError) {
+      photoError = uploadError instanceof Error ? uploadError.message : 'One or more photos could not be attached.'
+      console.warn('Customer request was saved, but photos could not be uploaded.', uploadError)
     }
   }
 
-  return { id: created.id, reference: created.reference, photosFailed }
+  return { id: created.id, reference: created.reference, photoError }
 }
 
 function randomToken(length: number): string {
@@ -360,7 +360,7 @@ function randomToken(length: number): string {
   return out
 }
 
-function ConfirmScreen({ reference, photosFailed, onTrack, onHome }: { reference: string; photosFailed: boolean; onTrack: () => void; onHome: () => void }) {
+function ConfirmScreen({ reference, photoError, onTrack, onHome }: { reference: string; photoError: string | null; onTrack: () => void; onHome: () => void }) {
   return (
     <Screen>
       <div style={{ padding: '60px 20px', textAlign: 'center', animation: 'bo-fade-up 0.4s ease both' }}>
@@ -390,7 +390,7 @@ function ConfirmScreen({ reference, photosFailed, onTrack, onHome }: { reference
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 14 }}>
           Keep this reference to track your request. Our team will contact you to confirm availability and next steps.
         </p>
-        {photosFailed && <p role="status" style={{ color: 'var(--error)', background: 'rgba(220,38,38,0.08)', padding: 12, borderRadius: 10, fontSize: 13, marginBottom: 18 }}>Your request was received, but some photos could not be attached. Please send them to our team on WhatsApp.</p>}
+        {photoError && <div role="status" style={{ color: 'var(--error)', background: 'rgba(220,38,38,0.08)', padding: 12, borderRadius: 10, fontSize: 13, marginBottom: 18 }}><strong>Your request was received, but some photos could not be attached.</strong><p style={{ marginTop: 6 }}>{photoError}</p><p style={{ marginTop: 6 }}>You can send the missing photos to our team on WhatsApp.</p></div>}
         <p style={{ color: 'var(--text-body)', fontSize: 12, marginBottom: 24 }}>Preferred dates and times are requests only and are subject to confirmation.</p>
         <div style={{ display: 'grid', gap: 12, maxWidth: 340, margin: '0 auto' }}>
           <ActionButton size="lg" full onClick={onTrack}>Track My Request</ActionButton>
