@@ -1,4 +1,4 @@
-import { customerAccess, SERVICE_PHOTOS_BUCKET } from './supabase'
+import { uploadRequestPhoto } from './customer-api'
 
 const TOKEN_KEY = 'bo_access_token'
 const REQUEST_KEY = 'bo_request_id'
@@ -42,15 +42,11 @@ export function clearStoredRequest() {
 }
 
 export async function uploadPhotos(requestId: string, files: File[]): Promise<string[]> {
+  const token = getStoredToken()
+  if (!token) throw new Error('Your request session has expired. Please submit the request again.')
   const paths: string[] = []
   for (const file of files) {
-    const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
-    const path = `${requestId}/${Date.now()}-${randomToken(8)}.${ext}`
-    const { error } = await customerAccess.storage
-      .from(SERVICE_PHOTOS_BUCKET)
-      .upload(path, file, { contentType: file.type || 'image/jpeg' })
-    if (error) throw error
-    paths.push(path)
+    paths.push(await uploadRequestPhoto(requestId, token, file))
   }
   return paths
 }
