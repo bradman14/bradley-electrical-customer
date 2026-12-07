@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { SplashScreen } from './components/SplashScreen'
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt'
 import { Spinner } from './components/ui'
 import { Home, Logo } from './screens/Home'
 import { getStoredRequest, getStoredToken } from './lib/session'
@@ -28,13 +29,6 @@ type InstallPromptEvent = Event & {
 function isAppInstalled() {
   return window.matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
-}
-
-function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return
-  navigator.serviceWorker.register('/sw.js').catch(() => {
-    /* offline support unavailable — app still works online */
-  })
 }
 
 export default function App() {
@@ -136,7 +130,6 @@ export default function App() {
 
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt)
     window.addEventListener('appinstalled', onAppInstalled)
-    registerServiceWorker()
 
     const stored = getStoredRequest()
     if (!stored || !getStoredToken()) {
@@ -190,6 +183,7 @@ export default function App() {
   return (
     <div style={{ maxWidth: 560, margin: '0 auto', minHeight: '100dvh', background: 'var(--bg-light)', position: 'relative' }}>
       {showSplash && <SplashScreen />}
+      <PwaUpdatePrompt />
       <header
         style={{
           position: 'sticky',
