@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 
 const ALLOWED_ORIGINS = new Set([
   'https://bradley-electrical.bradleyodindo.workers.dev',
@@ -33,16 +34,13 @@ const PHOTO_FORMATS: PhotoFormat[] = [
   },
 ]
 
-function corsHeaders(req: Request): Headers {
-  const headers = new Headers({
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey',
-    'Access-Control-Max-Age': '86400',
-    'Cache-Control': 'no-store',
-    'Vary': 'Origin',
-  })
-  const origin = req.headers.get('Origin')
-  if (origin && ALLOWED_ORIGINS.has(origin)) headers.set('Access-Control-Allow-Origin', origin)
+function corsHeaders(_req: Request): Headers {
+  // This endpoint authenticates each customer with their per-request access token
+  // and does not use browser cookies. The SDK's wildcard CORS headers support
+  // installed PWAs and future hosting origins without breaking preflight checks.
+  const headers = new Headers(sdkCorsHeaders)
+  headers.set('Access-Control-Max-Age', '86400')
+  headers.set('Cache-Control', 'no-store')
   return headers
 }
 
