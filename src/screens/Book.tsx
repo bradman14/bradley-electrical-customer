@@ -123,6 +123,8 @@ export function Book({ go }: { go: (tab: string) => void }) {
           longitude: gps?.lng ?? null,
         },
         photos,
+        bookingTurnstileToken,
+        photoTurnstileToken,
       })
       setSubmitted({ reference: created.reference, photoError: created.photoError })
       setStep('confirm')
