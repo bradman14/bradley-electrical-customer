@@ -100,4 +100,4 @@ export const STATUS_STAGES = [
   { key: 'completed', label: 'Completed' },
 ] as const
 
-export type StatusKey = (typeof STATUS_STAGES)[number]['key'] | 'cancelled'
+export type StatusKey = (typeof STATUS_STAGES)[number]['key'] | 'cancelled' | 'rejected' | 'new' | 'accepted' | 'converted'

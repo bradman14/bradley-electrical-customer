@@ -81,7 +81,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
     )
   }
 
-  const isCompleted = request.status === 'completed' || request.status === 'cancelled'
+  const isCompleted = request.status === 'completed' || request.status === 'cancelled' || request.status === 'rejected'
 
   return (
     <Screen>
@@ -157,9 +157,20 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'info' | 'error'> = {
   in_progress: 'warning',
   completed: 'success',
   cancelled: 'error',
+  rejected: 'error',
 }
 
 function StatusTimeline({ status }: { status: StatusKey }) {
+  if (status === 'rejected') {
+    return (
+      <div style={{ textAlign: 'center', padding: '16px 0' }}>
+        <StatusPill tone="error">Request Declined</StatusPill>
+        <p style={{ fontSize: 13, color: 'var(--text-body)', marginTop: 10 }}>
+          Our team could not accept this request. Please contact us if you would like help with another booking.
+        </p>
+      </div>
+    )
+  }
   if (status === 'cancelled') {
     return (
       <div style={{ textAlign: 'center', padding: '16px 0' }}>
@@ -170,11 +181,12 @@ function StatusTimeline({ status }: { status: StatusKey }) {
       </div>
     )
   }
-  const currentIndex = STATUS_STAGES.findIndex((s) => s.key === status)
+  const normalizedStatus = status === 'new' ? 'received' : status === 'accepted' ? 'review' : status === 'converted' ? 'assigned' : status
+  const currentIndex = STATUS_STAGES.findIndex((s) => s.key === normalizedStatus)
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-        <StatusPill tone={STATUS_TONE[status] ?? 'info'}>{STATUS_STAGES[currentIndex]?.label}</StatusPill>
+        <StatusPill tone={STATUS_TONE[normalizedStatus] ?? 'info'}>{STATUS_STAGES[currentIndex]?.label}</StatusPill>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
         {STATUS_STAGES.map((stage, i) => {
