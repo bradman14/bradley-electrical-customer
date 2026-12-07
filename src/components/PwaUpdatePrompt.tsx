@@ -14,14 +14,32 @@ export function PwaUpdatePrompt() {
       onRegisteredSW(_url, registration) {
         if (!registration) return
 
-        // Check periodically, and again whenever the installed app returns to the foreground.
+        // A waiting worker means a newer app version is already downloaded.
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          setUpdateAvailable(true)
+        }
+
+        // Force a check on every app launch instead of waiting for the browser's
+        // normal periodic service-worker update check.
+        if (navigator.onLine) {
+          void registration.update().catch((error) => {
+            console.warn('B.O app update check failed:', error)
+          })
+        }
+
         const interval = window.setInterval(() => {
-          if (navigator.onLine) void registration.update()
+          if (navigator.onLine) {
+            void registration.update().catch((error) => {
+              console.warn('B.O app update check failed:', error)
+            })
+          }
         }, 30 * 60 * 1000)
 
         const checkOnReturn = () => {
           if (document.visibilityState === 'visible' && navigator.onLine) {
-            void registration.update()
+            void registration.update().catch((error) => {
+              console.warn('B.O app update check failed:', error)
+            })
           }
         }
         document.addEventListener('visibilitychange', checkOnReturn)
@@ -32,7 +50,7 @@ export function PwaUpdatePrompt() {
         }
       },
       onRegisterError(error) {
-        console.warn('B.O app update check failed:', error)
+        console.warn('B.O app update registration failed:', error)
       },
     })
   }, [])
