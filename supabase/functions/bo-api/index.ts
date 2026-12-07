@@ -177,15 +177,19 @@ async function handlePhotoUpload(req: Request): Promise<Response> {
     return json(req, { error: 'The photo could not be stored securely. Please try again.' }, 503)
   }
 
-  const { error: updateError } = await supabase
-    .from('service_requests')
-    .update({ photo_paths: [...existingPaths, path] })
-    .eq('id', requestId)
-    .eq('access_token', token)
-  if (updateError) {
-    await supabase.storage.from(PHOTO_BUCKET).remove([path]).catch(() => ({ data: null, error: null }))
-    console.error('bo-api photo path persistence failed')
-    return json(req, { error: 'The photo uploaded but could not be attached to the request. Please try again.' }, 503)
+  const { data: attached, error: updateError } = await supabase.rpc('bo_append_customer_photo', {
+    p_request_id: requestId,
+    p_access_token: token,
+    p_photo_path: path,
+  })
+  if (updateError || attached !== true) {
+    const { error: cleanupError } = await supabase.storage.from(PHOTO_BUCKET).remove([path])
+    if (cleanupError) console.error('bo-api unattached photo cleanup failed')
+    if (updateError) {
+      console.error('bo-api photo path persistence failed')
+      return json(req, { error: 'The photo could not be attached securely. Please try again.' }, 503)
+    }
+    return json(req, { error: 'This request already has the maximum of 5 photos.' }, 409)
   }
   return json(req, { path }, 201)
 }
