@@ -3,7 +3,7 @@ import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { getStoredRequest, getStoredToken } from '../lib/session'
-import { supabase } from '../lib/supabase'
+import { customerAccess } from '../lib/supabase'
 
 type Message = {
   id: string
@@ -33,7 +33,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
     async function load() {
       if (document.visibilityState !== 'visible') return
       setError(false)
-      const { data, error: err } = await supabase
+      const { data, error: err } = await customerAccess
         .from('request_messages')
         .select('id, sender, body, created_at')
         .eq('request_id', requestId!)
@@ -67,7 +67,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
     if (!body || !requestId || sending) return
     setSending(true)
     try {
-      const { error: err } = await supabase
+      const { error: err } = await customerAccess
         .from('request_messages')
         .insert({ request_id: requestId, sender: 'customer', body })
       if (err) throw err
