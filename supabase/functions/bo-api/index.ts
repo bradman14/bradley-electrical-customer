@@ -204,40 +204,6 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function handleLegacyUpload(req: Request): Promise<Response> {
-  const form = await req.formData()
-  const photo = form.get('photo')
-  if (!(photo instanceof File)) return json(req, { error: 'No photo was uploaded.' }, 400)
-  if (!photo.size || photo.size > MAX_PHOTO_BYTES) return json(req, { error: 'Photo must be between 1 byte and 5 MB.' }, 413)
-  const format = PHOTO_FORMATS.find((candidate) => candidate.mime === photo.type.toLowerCase())
-  if (!format) return json(req, { error: 'Only JPEG, PNG and WebP images are allowed.' }, 415)
-  const bytes = new Uint8Array(await photo.arrayBuffer())
-  if (!format.signature(bytes)) return json(req, { error: 'The selected file is not a valid supported image.' }, 415)
-  const fileName = `${Date.now()}-${crypto.randomUUID()}.${format.extension}`
-  const { error } = await getAdminClient().storage.from(PHOTO_BUCKET).upload(fileName, bytes, {
-    contentType: format.mime,
-    cacheControl: '3600',
-    upsert: false,
-  })
-  if (error) return json(req, { error: 'Could not upload photo.' }, 503)
-  return json(req, { message: 'Photo uploaded successfully!', fileName }, 201)
-}
-
-async function handleLegacyServiceRequest(req: Request): Promise<Response> {
-  const body = await req.json().catch(() => null) as JsonObject | null
-  if (!body) return json(req, { error: 'A valid JSON request is required.' }, 400)
-  const { name, phone, service, property, location, problem, photo_url, latitude, longitude } = body
-  if (!name || !phone || !service || !location) {
-    return json(req, { error: 'Name, phone, service and location are required.' }, 400)
-  }
-  const { data, error } = await getAdminClient().from('service_requests').insert([{
-    customer_name: name, phone, service, property_type: property, location, problem,
-    photo_url, latitude: latitude ?? null, longitude: longitude ?? null,
-  }]).select().single()
-  if (error || !data) return json(req, { error: 'Could not save service request.' }, 503)
-  return json(req, { message: 'Service request received successfully!', request: data }, 201)
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) })
 
@@ -254,12 +220,6 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'customer-messages') return await handleCustomerMessages(req)
     if (action === 'upload-request-photo') return await handlePhotoUpload(req)
-    if (['upload-photo', 'api-upload-photo'].includes(action ?? '') && req.method === 'POST') {
-      return await handleLegacyUpload(req)
-    }
-    if (['service-requests', 'api-service-requests'].includes(action ?? '') && req.method === 'POST') {
-      return await handleLegacyServiceRequest(req)
-    }
     return json(req, { error: 'Not found' }, 404)
   } catch (error) {
     if (error instanceof Response) return json(req, { error: await error.text() }, error.status)
