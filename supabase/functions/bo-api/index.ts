@@ -71,9 +71,10 @@ function getAdminClient() {
   })
 }
 
-function validRequestCredentials(requestId: unknown, token: unknown): requestId is string {
-  return typeof requestId === 'string' && REQUEST_ID_PATTERN.test(requestId)
-    && typeof token === 'string' && TOKEN_PATTERN.test(token)
+function parseRequestCredentials(requestId: unknown, token: unknown): { requestId: string; token: string } | null {
+  if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) return null
+  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return null
+  return { requestId, token }
 }
 
 async function verifyCustomerRequest(requestId: string, token: string) {
@@ -233,16 +234,16 @@ async function handleServiceRequestSubmit(req: Request): Promise<Response> {
 async function handleCustomerMessages(req: Request): Promise<Response> {
   if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
   const body = await req.json().catch(() => null) as JsonObject | null
-  if (!body || !validRequestCredentials(body.request_id, body.access_token)) {
-    return json(req, { error: 'A valid request ID and access token are required.' }, 400)
-  }
+  if (!body) return json(req, { error: 'A valid request ID and access token are required.' }, 400)
+  const credentials = parseRequestCredentials(body.request_id, body.access_token)
+  if (!credentials) return json(req, { error: 'A valid request ID and access token are required.' }, 400)
 
-  const { supabase } = await verifyCustomerRequest(body.request_id, body.access_token)
+  const { supabase } = await verifyCustomerRequest(credentials.requestId, credentials.token)
   if (body.action === 'list') {
     const { data, error } = await supabase
       .from('request_messages')
       .select('id, sender, body, created_at')
-      .eq('request_id', body.request_id)
+      .eq('request_id', credentials.requestId)
       .order('created_at', { ascending: true })
     if (error) {
       console.error('bo-api customer message retrieval failed')
@@ -257,7 +258,7 @@ async function handleCustomerMessages(req: Request): Promise<Response> {
   }
   const { data, error } = await supabase
     .from('request_messages')
-    .insert({ request_id: body.request_id, sender: 'customer', body: message })
+    .insert({ request_id: credentials.requestId, sender: 'customer', body: message })
     .select('id, sender, body, created_at')
     .single()
   if (error || !data) {
@@ -283,15 +284,15 @@ async function handlePhotoUpload(req: Request): Promise<Response> {
   } catch {
     return json(req, { error: 'The photo upload was not valid multipart form data.' }, 400)
   }
-  const requestId = form.get('request_id')
-  const token = form.get('access_token')
+  const credentials = parseRequestCredentials(form.get('request_id'), form.get('access_token'))
   const turnstileToken = form.get('turnstile_token')
   const photos = form.getAll('photo')
-  if (!validRequestCredentials(requestId, token)
+  if (!credentials
       || photos.length < 1 || photos.length > 5
       || photos.some((photo) => !(photo instanceof File))) {
     return json(req, { error: 'A valid request, security check and 1 to 5 photos are required.' }, 400)
   }
+  const { requestId, token } = credentials
   const photoFiles = photos as File[]
   if (photoFiles.some((photo) => !photo.size || photo.size > MAX_PHOTO_BYTES)) {
     return json(req, { error: 'Each image must be greater than 0 bytes and no larger than 5 MB.' }, 413)
