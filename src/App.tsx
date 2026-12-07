@@ -4,7 +4,7 @@ import { PwaUpdatePrompt } from './components/PwaUpdatePrompt'
 import { Spinner } from './components/ui'
 import { Home, Logo } from './screens/Home'
 import { getStoredRequest, getStoredToken } from './lib/session'
-import { customerAccess } from './lib/supabase'
+import { fetchCustomerMessages } from './lib/customer-api'
 
 const Services = lazy(() => import('./screens/Services').then((m) => ({ default: m.Services })))
 const Book = lazy(() => import('./screens/Book').then((m) => ({ default: m.Book })))
@@ -143,16 +143,18 @@ export default function App() {
     let timer: number | undefined
     const checkUnread = async () => {
       if (document.visibilityState !== 'visible') return
-      const { data } = await customerAccess
-        .from('request_messages')
-        .select('sender, created_at')
-        .eq('request_id', stored.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      if (!active || !data || data.sender !== 'business') return
-      const lastSeen = localStorage.getItem('bo_last_seen_message')
-      if (!lastSeen || data.created_at > lastSeen) setUnread(true)
+      const token = getStoredToken()
+      if (!token) return
+      try {
+        const messages = await fetchCustomerMessages(stored.id, token)
+        if (!active) return
+        const latest = messages[messages.length - 1]
+        if (!latest || latest.sender !== 'business') return
+        const lastSeen = localStorage.getItem('bo_last_seen_message')
+        if (!lastSeen || latest.created_at > lastSeen) setUnread(true)
+      } catch {
+        // The Messages screen displays a useful error if the request session is invalid.
+      }
     }
     const start = () => {
       if (timer === undefined && document.visibilityState === 'visible') {
