@@ -5,7 +5,7 @@ const apiUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/bo-api`;
 async function apiRequest(path: string, init: RequestInit) {
   const headers = new Headers(init.headers);
   headers.set("apikey", anonKey);
-  const response = await fetch(`${apiUrl}/${path}`, {
+  const response = await fetch(`${getApiUrl()}/${path}`, {
     ...init,
     headers,
     cache: "no-store",
