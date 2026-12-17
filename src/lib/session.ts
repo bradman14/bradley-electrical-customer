@@ -3,6 +3,7 @@ import { uploadRequestPhotos } from './customer-api'
 const TOKEN_KEY = 'bo_access_token'
 const REQUEST_KEY = 'bo_request_id'
 const REFERENCE_KEY = 'bo_reference'
+const SELECTED_SERVICE_KEY = 'bo_selected_service'
 
 export type StoredRequest = {
   id: string
@@ -37,6 +38,20 @@ export function clearStoredRequest() {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(REQUEST_KEY)
   localStorage.removeItem(REFERENCE_KEY)
+}
+
+export function storeSelectedService(serviceName: string) {
+  localStorage.setItem(SELECTED_SERVICE_KEY, serviceName)
+}
+
+export function getSelectedService(): string | null {
+  return localStorage.getItem(SELECTED_SERVICE_KEY)
+}
+
+export function consumeSelectedService(): string | null {
+  const serviceName = localStorage.getItem(SELECTED_SERVICE_KEY)
+  if (serviceName) localStorage.removeItem(SELECTED_SERVICE_KEY)
+  return serviceName
 }
 
 export async function uploadPhotos(

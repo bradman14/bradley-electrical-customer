@@ -3,7 +3,12 @@ import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
-import { storeRequest, uploadPhotos } from '../lib/session'
+import {
+  consumeSelectedService,
+  getSelectedService,
+  storeRequest,
+  uploadPhotos,
+} from '../lib/session'
 import { createCustomerServiceRequest } from '../lib/customer-api'
 import { TurnstileWidget } from '../components/TurnstileWidget'
 import { supabase } from '../lib/supabase'
@@ -19,7 +24,12 @@ export function Book({ go }: { go: (tab: string) => void }) {
 
   const [name, setName] = useState(() => getSavedCustomerProfile().name)
   const [phone, setPhone] = useState(() => getSavedCustomerProfile().phone)
-  const [service, setService] = useState(SERVICES[0].name)
+  const [service, setService] = useState(() => {
+    const selected = getSelectedService()
+    return selected && SERVICES.some((item) => item.name === selected)
+      ? selected
+      : SERVICES[0].name
+  })
   const [propertyType, setPropertyType] = useState(PROPERTY_TYPES[0])
   const [location, setLocation] = useState(() => getSavedCustomerProfile().location)
   const [landmark, setLandmark] = useState('')
@@ -37,6 +47,10 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [challengeKey, setChallengeKey] = useState(0)
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    consumeSelectedService()
+  }, [])
 
   useEffect(() => {
     const urls = photos.map((file) => URL.createObjectURL(file))
@@ -114,13 +128,13 @@ export function Book({ go }: { go: (tab: string) => void }) {
       const created = await ensureRequestRow({
         fields: {
           customer_name: name.trim(),
-          phone: normalizedPhone,
+          customer_phone: normalizedPhone,
           service,
           property_type: propertyType,
           location: landmark.trim() ? `${location.trim()} (Near: ${landmark.trim()})` : location.trim(),
-          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
-          latitude: gps?.lat ?? null,
-          longitude: gps?.lng ?? null,
+          description: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
+          customer_lat: gps?.lat ?? null,
+          customer_lng: gps?.lng ?? null,
         },
         photos,
         bookingTurnstileToken,
@@ -342,14 +356,19 @@ async function ensureRequestRow(args: {
   photoTurnstileToken: string | null
 }): Promise<{ id: string; reference: string; photoError: string | null }> {
   const { fields, photos, bookingTurnstileToken, photoTurnstileToken } = args
+
   const { data: sessionData } = await supabase.auth.getSession()
+
   const created = await createCustomerServiceRequest({
     fields,
     turnstileToken: bookingTurnstileToken,
     customerJwt: sessionData.session?.access_token,
   })
 
-  storeRequest(created.access_token, { id: created.id, reference: created.reference })
+  storeRequest(created.access_token, {
+    id: created.id,
+    reference: created.reference,
+  })
 
   let photoError: string | null = null
   if (photos.length > 0 && photoTurnstileToken) {

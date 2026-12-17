@@ -3,6 +3,7 @@ import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner, StatusPill } from '../components/ui'
 import { STATUS_STAGES, type StatusKey } from '../lib/services'
+import { normalizeStatus } from '../lib/status'
 import { getStoredToken, getStoredRequest, clearStoredRequest } from '../lib/session'
 import { supabase } from '../lib/supabase'
 
@@ -30,7 +31,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
     ;(async () => {
       const { data, error } = await supabase
         .from('service_requests')
-        .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
+        .select('id, reference, service, status, electrician_name, created_at, customer_lat, customer_lng')
         .eq('id', stored.id)
         .maybeSingle()
       if (!active) return
@@ -55,7 +56,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
       if (document.visibilityState !== 'visible') return
       const { data, error } = await supabase
         .from('service_requests')
-        .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
+        .select('id, reference, service, status, electrician_name, created_at, customer_lat, customer_lng')
         .eq('id', requestId)
         .maybeSingle()
       if (!active || error || !data) return
@@ -81,7 +82,8 @@ export function Track({ go }: { go: (tab: string) => void }) {
     )
   }
 
-  const isCompleted = request.status === 'completed' || request.status === 'cancelled' || request.status === 'rejected'
+  const normalizedRequestStatus = normalizeStatus(request.status)
+  const isCompleted = normalizedRequestStatus === 'completed' || normalizedRequestStatus === 'cancelled'
 
   return (
     <Screen>
@@ -181,7 +183,7 @@ function StatusTimeline({ status }: { status: StatusKey }) {
       </div>
     )
   }
-  const normalizedStatus = status === 'new' ? 'received' : status === 'accepted' ? 'review' : status === 'converted' ? 'assigned' : status
+  const normalizedStatus = normalizeStatus(status)
   const currentIndex = STATUS_STAGES.findIndex((s) => s.key === normalizedStatus)
   return (
     <div>
@@ -253,6 +255,7 @@ function LiveMapCard({ request }: { request: RequestRow }) {
         .from('electrician_locations')
         .select('lat, lng, sharing_enabled, updated_at')
         .eq('request_id', request.id)
+        .eq('sharing_enabled', true)
         .maybeSingle()
       if (error) {
         setMapError(true)
