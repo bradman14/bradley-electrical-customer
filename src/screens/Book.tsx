@@ -3,8 +3,15 @@ import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
-import { consumeSelectedService, getSelectedService, storeRequest, uploadPhotos } from '../lib/session'
-import { submitServiceRequest } from '../lib/customer-api'
+import {
+  consumeSelectedService,
+  getSelectedService,
+  storeRequest,
+  uploadPhotos,
+} from '../lib/session'
+import { createCustomerServiceRequest } from '../lib/customer-api'
+import { TurnstileWidget } from '../components/TurnstileWidget'
+import { supabase } from '../lib/supabase'
 
 type Submitted = {
   reference: string
@@ -35,6 +42,9 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [photos, setPhotos] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [bookingTurnstileToken, setBookingTurnstileToken] = useState<string | null>(null)
+  const [photoTurnstileToken, setPhotoTurnstileToken] = useState<string | null>(null)
+  const [challengeKey, setChallengeKey] = useState(0)
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
 
@@ -102,6 +112,14 @@ export function Book({ go }: { go: (tab: string) => void }) {
       setError('Please attach no more than 5 photos.')
       return
     }
+    if (!bookingTurnstileToken) {
+      setError('Complete the security check before submitting your request.')
+      return
+    }
+    if (photos.length > 0 && !photoTurnstileToken) {
+      setError('Complete the photo security check before submitting your request.')
+      return
+    }
     try {
       localStorage.setItem('bo_customer_profile_v1', JSON.stringify({ name: name.trim(), phone: normalizedPhone, location: location.trim() }))
     } catch { /* Booking can continue if local profile storage is unavailable. */ }
@@ -119,11 +137,16 @@ export function Book({ go }: { go: (tab: string) => void }) {
           customer_lng: gps?.lng ?? null,
         },
         photos,
+        bookingTurnstileToken,
+        photoTurnstileToken,
       })
       setSubmitted({ reference: created.reference, photoError: created.photoError })
       setStep('confirm')
-    } catch {
-      setError('We could not submit your request. Please check your connection and try again.')
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'We could not submit your request. Please check your connection and try again.')
+      setBookingTurnstileToken(null)
+      setPhotoTurnstileToken(null)
+      setChallengeKey((key) => key + 1)
     } finally {
       setSaving(false)
     }
@@ -232,6 +255,12 @@ export function Book({ go }: { go: (tab: string) => void }) {
             </ActionButton>
           </div>
           {photos.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>Photo security check</div>
+              <TurnstileWidget key={`photos-${challengeKey}`} action="photo_upload" onToken={setPhotoTurnstileToken} />
+            </div>
+          )}
+          {photos.length > 0 && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))', gap: 10, marginTop: 14 }}>
               {photos.map((p, index) => (
                 <div key={`${p.name}-${p.size}-${index}`} style={{ position: 'relative', minWidth: 0 }}>
@@ -260,6 +289,14 @@ export function Book({ go }: { go: (tab: string) => void }) {
           ) : (
             <ActionButton variant="outline" size="sm" onClick={requestGps}>Attach My Location</ActionButton>
           )}
+        </Card>
+
+        <Card>
+          <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 6 }}>Security Check</div>
+          <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>
+            Complete this check to submit your service request.
+          </p>
+          <TurnstileWidget key={`booking-${challengeKey}`} action="booking" onToken={setBookingTurnstileToken} />
         </Card>
 
         {error && (
@@ -315,38 +352,28 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 async function ensureRequestRow(args: {
   fields: Record<string, unknown>
   photos: File[]
+  bookingTurnstileToken: string
+  photoTurnstileToken: string | null
 }): Promise<{ id: string; reference: string; photoError: string | null }> {
-  const { fields, photos } = args
-  const newToken = randomToken(48)
-  const reference = `BO-${randomToken(8).toUpperCase()}`
-  const previousToken = localStorage.getItem('bo_access_token')
-  localStorage.setItem('bo_access_token', newToken)
-  let created: { id: string; reference: string }
-  try {
-    created = await submitServiceRequest({
-      access_token: newToken,
-      reference,
-      customer_name: String(fields.customer_name),
-      customer_phone: String(fields.customer_phone),
-      service: String(fields.service),
-      property_type: String(fields.property_type),
-      location: String(fields.location),
-      description: fields.description == null ? null : String(fields.description),
-      customer_lat: typeof fields.customer_lat === 'number' ? fields.customer_lat : null,
-      customer_lng: typeof fields.customer_lng === 'number' ? fields.customer_lng : null,
-    })
-  } catch (error) {
-    if (previousToken) localStorage.setItem('bo_access_token', previousToken)
-    else localStorage.removeItem('bo_access_token')
-    throw error
-  }
+  const { fields, photos, bookingTurnstileToken, photoTurnstileToken } = args
 
-  storeRequest(newToken, { id: created.id, reference: created.reference })
+  const { data: sessionData } = await supabase.auth.getSession()
+
+  const created = await createCustomerServiceRequest({
+    fields,
+    turnstileToken: bookingTurnstileToken,
+    customerJwt: sessionData.session?.access_token,
+  })
+
+  storeRequest(created.access_token, {
+    id: created.id,
+    reference: created.reference,
+  })
 
   let photoError: string | null = null
-  if (photos.length > 0) {
+  if (photos.length > 0 && photoTurnstileToken) {
     try {
-      await uploadPhotos(created.id, newToken, photos)
+      await uploadPhotos(created.id, created.access_token, photos, photoTurnstileToken)
     } catch (uploadError) {
       photoError = 'Photos could not be attached just now. Your service request is safely received. Please send the photos to our team on WhatsApp so we can review them.'
       console.warn('Customer request was saved, but photos could not be uploaded.', uploadError)
@@ -356,15 +383,6 @@ async function ensureRequestRow(args: {
   return { id: created.id, reference: created.reference, photoError }
 }
 
-function randomToken(length: number): string {
-  const bytes = new Uint8Array(length)
-  crypto.getRandomValues(bytes)
-  let out = ''
-  for (let i = 0; i < length; i++) {
-    out += 'abcdefghijklmnopqrstuvwxyz0123456789'[bytes[i] % 36]
-  }
-  return out
-}
 
 function ConfirmScreen({ reference, photoError, onTrack, onHome }: { reference: string; photoError: string | null; onTrack: () => void; onHome: () => void }) {
   return (
