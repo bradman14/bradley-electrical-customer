@@ -7,48 +7,70 @@ const ALLOWED_ORIGINS = new Set([
   'https://app.boelectrical',
   'http://localhost:5173',
 ])
+
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 const MAX_MESSAGE_LENGTH = 2000
 const MAX_PHOTO_BODY_BYTES = MAX_PHOTO_BYTES * 5 + 64 * 1024
 const PHOTO_BUCKET = 'service-photos'
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/
-const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
+
 const rateBuckets = new Map<string, { count: number; resetAt: number }>()
 
 type JsonObject = Record<string, unknown>
-type PhotoFormat = { mime: string; extension: string; signature: (bytes: Uint8Array) => boolean }
+
+type PhotoFormat = {
+  mime: string
+  extension: string
+  signature: (bytes: Uint8Array) => boolean
+}
 
 const PHOTO_FORMATS: PhotoFormat[] = [
   {
     mime: 'image/jpeg',
     extension: 'jpg',
-    signature: (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+    signature: (bytes) =>
+      bytes[0] === 0xff &&
+      bytes[1] === 0xd8 &&
+      bytes[2] === 0xff,
   },
   {
     mime: 'image/png',
     extension: 'png',
-    signature: (bytes) => bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, i) => bytes[i] === value),
+    signature: (bytes) =>
+      bytes.length >= 8 &&
+      [137, 80, 78, 71, 13, 10, 26, 10].every(
+        (value, i) => bytes[i] === value,
+      ),
   },
   {
     mime: 'image/webp',
     extension: 'webp',
-    signature: (bytes) => bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP',
+    signature: (bytes) =>
+      bytes.length >= 12 &&
+      String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
+      String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP',
   },
 ]
 
 function corsHeaders(req: Request): Headers {
-  // This endpoint authenticates each customer with their per-request access token
-  // and does not use browser cookies.
   const headers = new Headers(sdkCorsHeaders)
+
   headers.delete('Access-Control-Allow-Origin')
+
   const origin = req.headers.get('Origin')
+
   if (!origin || ALLOWED_ORIGINS.has(origin)) {
-    if (origin) headers.set('Access-Control-Allow-Origin', origin)
+    if (origin) {
+      headers.set('Access-Control-Allow-Origin', origin)
+    }
   }
+
   headers.set('Vary', 'Origin')
   headers.set('Access-Control-Max-Age', '86400')
   headers.set('Cache-Control', 'no-store')
+
   return headers
 }
 
@@ -57,58 +79,149 @@ function isAllowedOrigin(req: Request): boolean {
   return origin === null || ALLOWED_ORIGINS.has(origin)
 }
 
-function rateLimit(req: Request, action: string, limit: number): { allowed: boolean; retryAfter: number } {
-  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  const client = forwarded || req.headers.get('x-real-ip') || 'unknown'
+function rateLimit(
+  req: Request,
+  action: string,
+  limit: number,
+): { allowed: boolean; retryAfter: number } {
+  const forwarded = req.headers
+    .get('x-forwarded-for')
+    ?.split(',')[0]
+    ?.trim()
+
+  const client =
+    forwarded ||
+    req.headers.get('x-real-ip') ||
+    'unknown'
+
   const key = `${action}:${client}`
   const now = Date.now()
   const bucket = rateBuckets.get(key)
+
   if (!bucket || bucket.resetAt <= now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
-    return { allowed: true, retryAfter: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000) }
+    rateBuckets.set(key, {
+      count: 1,
+      resetAt: now + RATE_LIMIT_WINDOW_MS,
+    })
+
+    return {
+      allowed: true,
+      retryAfter: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
+    }
   }
+
   bucket.count += 1
+
   if (bucket.count > limit) {
-    return { allowed: false, retryAfter: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) }
+    return {
+      allowed: false,
+      retryAfter: Math.max(
+        1,
+        Math.ceil((bucket.resetAt - now) / 1000),
+      ),
+    }
   }
-  return { allowed: true, retryAfter: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) }
+
+  return {
+    allowed: true,
+    retryAfter: Math.max(
+      1,
+      Math.ceil((bucket.resetAt - now) / 1000),
+    ),
+  }
 }
 
-function json(req: Request, body: JsonObject, status = 200): Response {
+function json(
+  req: Request,
+  body: JsonObject,
+  status = 200,
+): Response {
   const headers = corsHeaders(req)
-  headers.set('Content-Type', 'application/json; charset=utf-8')
-  return new Response(JSON.stringify(body), { status, headers })
+
+  headers.set(
+    'Content-Type',
+    'application/json; charset=utf-8',
+  )
+
+  return new Response(JSON.stringify(body), {
+    status,
+    headers,
+  })
 }
 
 function getAdminClient() {
   const url = Deno.env.get('SUPABASE_URL')
-  // Keep compatibility with the live project's configured secret bundle.
-  // A standalone service-role key is also supported for other environments.
-  let secretKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY')
+
+  let secretKey =
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ??
+    Deno.env.get('SUPABASE_SECRET_KEY')
+
   const secretBundle = Deno.env.get('SUPABASE_SECRET_KEYS')
+
   if (!secretKey && secretBundle) {
     try {
-      const parsed = JSON.parse(secretBundle) as Record<string, unknown>
+      const parsed = JSON.parse(secretBundle) as Record<
+        string,
+        unknown
+      >
+
       const candidate = parsed.default
-      if (typeof candidate === 'string') secretKey = candidate
+
+      if (typeof candidate === 'string') {
+        secretKey = candidate
+      }
     } catch {
-      throw new Error('The configured Supabase secret bundle is invalid')
+      throw new Error(
+        'The configured Supabase secret bundle is invalid',
+      )
     }
   }
-  if (!url || !secretKey) throw new Error('Required server configuration is unavailable')
+
+  if (!url || !secretKey) {
+    throw new Error(
+      'Required server configuration is unavailable',
+    )
+  }
+
   return createClient(url, secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
   })
 }
 
-function parseRequestCredentials(requestId: unknown, token: unknown): { requestId: string; token: string } | null {
-  if (typeof requestId !== 'string' || !REQUEST_ID_PATTERN.test(requestId)) return null
-  if (typeof token !== 'string' || !TOKEN_PATTERN.test(token)) return null
-  return { requestId, token }
+function parseRequestCredentials(
+  requestId: unknown,
+  token: unknown,
+): { requestId: string; token: string } | null {
+  if (
+    typeof requestId !== 'string' ||
+    !REQUEST_ID_PATTERN.test(requestId)
+  ) {
+    return null
+  }
+
+  if (
+    typeof token !== 'string' ||
+    !TOKEN_PATTERN.test(token)
+  ) {
+    return null
+  }
+
+  return {
+    requestId,
+    token,
+  }
 }
 
-async function verifyCustomerRequest(requestId: string, token: string) {
+async function verifyCustomerRequest(
+  requestId: string,
+  token: string,
+) {
   const supabase = getAdminClient()
+
   const { data, error } = await supabase
     .from('service_requests')
     .select('id, access_token, photo_paths')
@@ -117,326 +230,1047 @@ async function verifyCustomerRequest(requestId: string, token: string) {
     .maybeSingle()
 
   if (error) {
-    console.error('bo-api request ownership lookup failed')
-    throw new Response('Request could not be verified.', { status: 503 })
+    console.error(
+      'bo-api request ownership lookup failed',
+    )
+
+    throw new Response(
+      'Request could not be verified.',
+      { status: 503 },
+    )
   }
-  if (!data) throw new Response('Request not found or access denied.', { status: 404 })
-  return { supabase, request: data as { id: string; access_token: string; photo_paths: string[] | null } }
+
+  if (!data) {
+    throw new Response(
+      'Request not found or access denied.',
+      { status: 404 },
+    )
+  }
+
+  return {
+    supabase,
+    request: data as {
+      id: string
+      access_token: string
+      photo_paths: string[] | null
+    },
+  }
 }
 
-type TurnstileVerification = 'valid' | 'invalid' | 'unavailable'
+type TurnstileVerification =
+  | 'valid'
+  | 'invalid'
+  | 'unavailable'
 
-async function verifyTurnstile(req: Request, token: unknown, action: 'booking' | 'photo_upload'): Promise<TurnstileVerification> {
-  if (typeof token !== 'string' || token.length === 0 || token.length > 2048) return 'invalid'
+async function verifyTurnstile(
+  req: Request,
+  token: unknown,
+  action: 'booking' | 'photo_upload',
+): Promise<TurnstileVerification> {
+  if (
+    typeof token !== 'string' ||
+    token.length === 0 ||
+    token.length > 2048
+  ) {
+    return 'invalid'
+  }
 
   const secret = Deno.env.get('TURNSTILE_SECRET')
+
   if (!secret) {
-    console.error('bo-api Turnstile secret is not configured')
+    console.error(
+      'bo-api Turnstile secret is not configured',
+    )
+
     return 'unavailable'
   }
+
   const expectedHostnames = new Set(
-    (Deno.env.get('TURNSTILE_HOSTNAMES') ?? 'bradley-electrical.bradleyodindo.workers.dev,app.boelectrical')
+    (
+      Deno.env.get('TURNSTILE_HOSTNAMES') ??
+      'bradley-electrical.bradleyodindo.workers.dev,app.boelectrical'
+    )
       .split(',')
       .map((hostname) => hostname.trim().toLowerCase())
       .filter(Boolean),
   )
+
   if (!expectedHostnames.size) {
-    console.error('bo-api Turnstile hostname allowlist is not configured')
+    console.error(
+      'bo-api Turnstile hostname allowlist is not configured',
+    )
+
     return 'unavailable'
   }
 
-  const payload = new URLSearchParams({ secret, response: token })
-  const remoteIp = req.headers.get('CF-Connecting-IP') ?? req.headers.get('X-Forwarded-For')?.split(',')[0]?.trim()
-  if (remoteIp) payload.set('remoteip', remoteIp)
+  const payload = new URLSearchParams({
+    secret,
+    response: token,
+  })
+
+  const remoteIp =
+    req.headers.get('CF-Connecting-IP') ??
+    req.headers
+      .get('X-Forwarded-For')
+      ?.split(',')[0]
+      ?.trim()
+
+  if (remoteIp) {
+    payload.set('remoteip', remoteIp)
+  }
 
   try {
-    const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: payload,
-      signal: AbortSignal.timeout(10_000),
-    })
+    const response = await fetch(
+      'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type':
+            'application/x-www-form-urlencoded',
+        },
+        body: payload,
+        signal: AbortSignal.timeout(10_000),
+      },
+    )
+
     if (!response.ok) {
-      console.error('bo-api Turnstile Siteverify returned a non-success response')
+      console.error(
+        'bo-api Turnstile Siteverify returned a non-success response',
+      )
+
       return 'unavailable'
     }
-    const result = await response.json() as { success?: boolean; action?: string; hostname?: string }
-    const hostname = typeof result.hostname === 'string' ? result.hostname.toLowerCase() : ''
-    return result.success === true && result.action === action && expectedHostnames.has(hostname)
+
+    const result = await response.json() as {
+      success?: boolean
+      action?: string
+      hostname?: string
+    }
+
+    const hostname =
+      typeof result.hostname === 'string'
+        ? result.hostname.toLowerCase()
+        : ''
+
+    return (
+      result.success === true &&
+      result.action === action &&
+      expectedHostnames.has(hostname)
+    )
       ? 'valid'
       : 'invalid'
   } catch {
-    console.error('bo-api Turnstile Siteverify could not be reached')
+    console.error(
+      'bo-api Turnstile Siteverify could not be reached',
+    )
+
     return 'unavailable'
   }
 }
 
-async function handleServiceRequestSubmit(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-  const body = await req.json().catch(() => null) as JsonObject | null
-  if (!body || typeof body.fields !== 'object' || body.fields === null || Array.isArray(body.fields)) {
-    return json(req, { error: 'The service request details are invalid.' }, 400)
+/* =========================================
+   CUSTOMER SERVICE REQUEST SUBMISSION
+========================================= */
+
+async function handleServiceRequestSubmit(
+  req: Request,
+): Promise<Response> {
+  if (req.method !== 'POST') {
+    return json(
+      req,
+      { error: 'Method not allowed' },
+      405,
+    )
+  }
+
+  const body = await req.json().catch(() => null) as
+    | JsonObject
+    | null
+
+  if (
+    !body ||
+    typeof body.fields !== 'object' ||
+    body.fields === null ||
+    Array.isArray(body.fields)
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'The service request details are invalid.',
+      },
+      400,
+    )
   }
 
   const fields = body.fields as JsonObject
-  const customerName = typeof fields.customer_name === 'string' ? fields.customer_name.trim() : ''
-  const phone = typeof fields.phone === 'string' ? fields.phone.trim() : ''
-  const service = typeof fields.service === 'string' ? fields.service : ''
-  const propertyType = typeof fields.property_type === 'string' ? fields.property_type : ''
-  const location = typeof fields.location === 'string' ? fields.location.trim() : ''
-  const problem = typeof fields.problem === 'string' ? fields.problem.trim() : null
-  const latitude = fields.latitude
-  const longitude = fields.longitude
+
+  const customerName =
+    typeof fields.customer_name === 'string'
+      ? fields.customer_name.trim()
+      : ''
+
+  // FIX: Match the customer booking form.
+  const phone =
+    typeof fields.customer_phone === 'string'
+      ? fields.customer_phone.trim()
+      : ''
+
+  const service =
+    typeof fields.service === 'string'
+      ? fields.service
+      : ''
+
+  const propertyType =
+    typeof fields.property_type === 'string'
+      ? fields.property_type
+      : ''
+
+  const location =
+    typeof fields.location === 'string'
+      ? fields.location.trim()
+      : ''
+
+  // FIX: Match the customer booking form.
+  const problem =
+    typeof fields.description === 'string'
+      ? fields.description.trim()
+      : null
+
+  const latitude = fields.customer_lat
+  const longitude = fields.customer_lng
+
   const allowedServices = new Set([
-    'Electrical Installation', 'Electrical Maintenance', 'Electrical Fault Diagnosis',
-    'Electrical Repairs', 'Equipment Repair & Refurbishment', 'Solar Power Solutions',
-    'CCTV Installation', 'Electric Fence Systems', 'Fire Alarm Systems', 'Access Control Systems',
+    'Electrical Installation',
+    'Electrical Maintenance',
+    'Electrical Fault Diagnosis',
+    'Electrical Repairs',
+    'Equipment Repair & Refurbishment',
+    'Solar Power Solutions',
+    'CCTV Installation',
+    'Electric Fence Systems',
+    'Fire Alarm Systems',
+    'Access Control Systems',
   ])
+
   const allowedPropertyTypes = new Set([
-    'House', 'Apartment / Complex', 'Business / Office', 'Industrial / Warehouse', 'Other',
+    'House',
+    'Apartment / Complex',
+    'Business / Office',
+    'Industrial / Warehouse',
+    'Other',
   ])
 
-  if (customerName.length < 2 || customerName.length > 100) {
-    return json(req, { error: 'Your name must contain 2 to 100 characters.' }, 400)
-  }
-  if (!/^254(?:7|1)\d{8}$/.test(phone)) {
-    return json(req, { error: 'Enter a valid Kenyan mobile number.' }, 400)
-  }
-  if (!allowedServices.has(service) || !allowedPropertyTypes.has(propertyType)) {
-    return json(req, { error: 'Choose a valid service and property type.' }, 400)
-  }
-  if (location.length < 2 || location.length > 200) {
-    return json(req, { error: 'Your location must contain 2 to 200 characters.' }, 400)
-  }
-  if (problem !== null && problem.length > 2000) {
-    return json(req, { error: 'The problem description must be 2,000 characters or fewer.' }, 400)
-  }
-  const hasCoordinates = latitude !== null || longitude !== null
-  if (hasCoordinates && (
-    typeof latitude !== 'number' || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
-    || typeof longitude !== 'number' || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-  )) {
-    return json(req, { error: 'The GPS location is invalid. Please remove it and try again.' }, 400)
+  if (
+    customerName.length < 2 ||
+    customerName.length > 100
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'Your name must contain 2 to 100 characters.',
+      },
+      400,
+    )
   }
 
-  const verification = await verifyTurnstile(req, body.turnstile_token, 'booking')
-  if (verification === 'unavailable') return json(req, { error: 'Security verification is temporarily unavailable. Please try again.' }, 503)
-  if (verification !== 'valid') return json(req, { error: 'Security check failed. Please complete it again.' }, 403)
+  if (!/^254(?:7|1)\d{8}$/.test(phone)) {
+    return json(
+      req,
+      {
+        error:
+          'Enter a valid Kenyan mobile number.',
+      },
+      400,
+    )
+  }
+
+  if (
+    !allowedServices.has(service) ||
+    !allowedPropertyTypes.has(propertyType)
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'Choose a valid service and property type.',
+      },
+      400,
+    )
+  }
+
+  if (
+    location.length < 2 ||
+    location.length > 200
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'Your location must contain 2 to 200 characters.',
+      },
+      400,
+    )
+  }
+
+  if (
+    problem !== null &&
+    problem.length > 2000
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'The problem description must be 2,000 characters or fewer.',
+      },
+      400,
+    )
+  }
+
+  const hasCoordinates =
+    latitude !== null ||
+    longitude !== null
+
+  if (
+    hasCoordinates &&
+    (
+      typeof latitude !== 'number' ||
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      typeof longitude !== 'number' ||
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180
+    )
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'The GPS location is invalid. Please remove it and try again.',
+      },
+      400,
+    )
+  }
+
+  const verification = await verifyTurnstile(
+    req,
+    body.turnstile_token,
+    'booking',
+  )
+
+  if (verification === 'unavailable') {
+    return json(
+      req,
+      {
+        error:
+          'Security verification is temporarily unavailable. Please try again.',
+      },
+      503,
+    )
+  }
+
+  if (verification !== 'valid') {
+    return json(
+      req,
+      {
+        error:
+          'Security check failed. Please complete it again.',
+      },
+      403,
+    )
+  }
 
   const supabase = getAdminClient()
-  let customerUser: { id: string; email?: string } | null = null
-  if (body.customer_jwt !== undefined && body.customer_jwt !== null && body.customer_jwt !== '') {
-    if (typeof body.customer_jwt !== 'string' || body.customer_jwt.length > 4096) {
-      return json(req, { error: 'Your customer session could not be verified.' }, 401)
+
+  let customerUser: {
+    id: string
+    email?: string
+  } | null = null
+
+  if (
+    body.customer_jwt !== undefined &&
+    body.customer_jwt !== null &&
+    body.customer_jwt !== ''
+  ) {
+    if (
+      typeof body.customer_jwt !== 'string' ||
+      body.customer_jwt.length > 4096
+    ) {
+      return json(
+        req,
+        {
+          error:
+            'Your customer session could not be verified.',
+        },
+        401,
+      )
     }
-    const { data, error } = await supabase.auth.getUser(body.customer_jwt)
-    if (error || !data.user) return json(req, { error: 'Your customer session expired. Please sign in again.' }, 401)
-    customerUser = { id: data.user.id, email: data.user.email ?? undefined }
+
+    const { data, error } =
+      await supabase.auth.getUser(
+        body.customer_jwt,
+      )
+
+    if (error || !data.user) {
+      return json(
+        req,
+        {
+          error:
+            'Your customer session expired. Please sign in again.',
+        },
+        401,
+      )
+    }
+
+    customerUser = {
+      id: data.user.id,
+      email: data.user.email ?? undefined,
+    }
   }
 
   const accessToken = randomToken(48)
   const reference = `BO-${randomToken(8)}`
+
   const { data, error } = await supabase
     .from('service_requests')
     .insert({
       access_token: accessToken,
       reference,
-      customer_user_id: customerUser?.id ?? null,
-      customer_email: customerUser?.email ?? null,
+      customer_user_id:
+        customerUser?.id ?? null,
+      customer_email:
+        customerUser?.email ?? null,
       customer_name: customerName,
-      phone,
+
+      // FIX: Correct database column names.
+      customer_phone: phone,
+
       service,
       property_type: propertyType,
       location,
-      problem,
-      latitude: hasCoordinates ? latitude : null,
-      longitude: hasCoordinates ? longitude : null,
+
+      // FIX: Correct database column names.
+      description: problem,
+      customer_lat:
+        hasCoordinates ? latitude : null,
+      customer_lng:
+        hasCoordinates ? longitude : null,
     })
     .select('id, reference')
     .single()
+
   if (error || !data) {
-    console.error('bo-api customer request insert failed')
-    return json(req, { error: 'Your request could not be saved. Please try again.' }, 503)
+    console.error(
+      'bo-api customer request insert failed',
+    )
+
+    return json(
+      req,
+      {
+        error:
+          'Your request could not be saved. Please try again.',
+      },
+      503,
+    )
   }
-  return json(req, { id: data.id, reference: data.reference, access_token: accessToken }, 201)
+
+  return json(
+    req,
+    {
+      id: data.id,
+      reference: data.reference,
+      access_token: accessToken,
+    },
+    201,
+  )
 }
 
-async function handleCustomerMessages(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-  const body = await req.json().catch(() => null) as JsonObject | null
-  if (!body) return json(req, { error: 'A valid request ID and access token are required.' }, 400)
-  const credentials = parseRequestCredentials(body.request_id, body.access_token)
-  if (!credentials) return json(req, { error: 'A valid request ID and access token are required.' }, 400)
+/* =========================================
+   CUSTOMER MESSAGES
+========================================= */
 
-  const { supabase } = await verifyCustomerRequest(credentials.requestId, credentials.token)
+async function handleCustomerMessages(
+  req: Request,
+): Promise<Response> {
+  if (req.method !== 'POST') {
+    return json(
+      req,
+      { error: 'Method not allowed' },
+      405,
+    )
+  }
+
+  const body = await req.json().catch(() => null) as
+    | JsonObject
+    | null
+
+  if (!body) {
+    return json(
+      req,
+      {
+        error:
+          'A valid request ID and access token are required.',
+      },
+      400,
+    )
+  }
+
+  const credentials = parseRequestCredentials(
+    body.request_id,
+    body.access_token,
+  )
+
+  if (!credentials) {
+    return json(
+      req,
+      {
+        error:
+          'A valid request ID and access token are required.',
+      },
+      400,
+    )
+  }
+
+  const { supabase } = await verifyCustomerRequest(
+    credentials.requestId,
+    credentials.token,
+  )
+
   if (body.action === 'list') {
     const { data, error } = await supabase
       .from('request_messages')
       .select('id, sender, body, created_at')
       .eq('request_id', credentials.requestId)
       .order('created_at', { ascending: true })
+
     if (error) {
-      console.error('bo-api customer message retrieval failed')
-      return json(req, { error: 'Messages could not be loaded. Please try again.' }, 503)
+      console.error(
+        'bo-api customer message retrieval failed',
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'Messages could not be loaded. Please try again.',
+        },
+        503,
+      )
     }
-    return json(req, { messages: data ?? [] })
+
+    return json(req, {
+      messages: data ?? [],
+    })
   }
 
-  const message = typeof body.body === 'string' ? body.body.trim() : ''
-  if (!message || message.length > MAX_MESSAGE_LENGTH) {
-    return json(req, { error: `Message must contain 1 to ${MAX_MESSAGE_LENGTH} characters.` }, 400)
+  const message =
+    typeof body.body === 'string'
+      ? body.body.trim()
+      : ''
+
+  if (
+    !message ||
+    message.length > MAX_MESSAGE_LENGTH
+  ) {
+    return json(
+      req,
+      {
+        error:
+          `Message must contain 1 to ${MAX_MESSAGE_LENGTH} characters.`,
+      },
+      400,
+    )
   }
+
   const { data, error } = await supabase
     .from('request_messages')
-    .insert({ request_id: credentials.requestId, sender: 'customer', body: message })
+    .insert({
+      request_id: credentials.requestId,
+      sender: 'customer',
+      body: message,
+    })
     .select('id, sender, body, created_at')
     .single()
+
   if (error || !data) {
-    console.error('bo-api customer message insert failed')
-    return json(req, { error: 'Your message could not be sent. Please try again.' }, 503)
+    console.error(
+      'bo-api customer message insert failed',
+    )
+
+    return json(
+      req,
+      {
+        error:
+          'Your message could not be sent. Please try again.',
+      },
+      503,
+    )
   }
-  return json(req, { message: data }, 201)
+
+  return json(
+    req,
+    { message: data },
+    201,
+  )
 }
 
-async function handlePhotoUpload(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-  const contentLengthHeader = req.headers.get('Content-Length')
+/* =========================================
+   PHOTO UPLOAD
+========================================= */
+
+async function handlePhotoUpload(
+  req: Request,
+): Promise<Response> {
+  if (req.method !== 'POST') {
+    return json(
+      req,
+      { error: 'Method not allowed' },
+      405,
+    )
+  }
+
+  const contentLengthHeader =
+    req.headers.get('Content-Length')
+
   if (contentLengthHeader !== null) {
-    const declaredLength = Number(contentLengthHeader)
-    if (!Number.isFinite(declaredLength) || declaredLength <= 0 || declaredLength > MAX_PHOTO_BODY_BYTES) {
-      return json(req, { error: 'Photo uploads are too large. Each image must be 5 MB or less.' }, 413)
+    const declaredLength = Number(
+      contentLengthHeader,
+    )
+
+    if (
+      !Number.isFinite(declaredLength) ||
+      declaredLength <= 0 ||
+      declaredLength > MAX_PHOTO_BODY_BYTES
+    ) {
+      return json(
+        req,
+        {
+          error:
+            'Photo uploads are too large. Each image must be 5 MB or less.',
+        },
+        413,
+      )
     }
   }
 
   let form: FormData
+
   try {
     form = await req.formData()
   } catch {
-    return json(req, { error: 'The photo upload was not valid multipart form data.' }, 400)
+    return json(
+      req,
+      {
+        error:
+          'The photo upload was not valid multipart form data.',
+      },
+      400,
+    )
   }
-  const credentials = parseRequestCredentials(form.get('request_id'), form.get('access_token'))
-  const turnstileToken = form.get('turnstile_token')
+
+  const credentials = parseRequestCredentials(
+    form.get('request_id'),
+    form.get('access_token'),
+  )
+
+  const turnstileToken =
+    form.get('turnstile_token')
+
   const photos = form.getAll('photo')
-  if (!credentials
-      || photos.length < 1 || photos.length > 5
-      || photos.some((photo) => !(photo instanceof File))) {
-    return json(req, { error: 'A valid request, security check and 1 to 5 photos are required.' }, 400)
+
+  if (
+    !credentials ||
+    photos.length < 1 ||
+    photos.length > 5 ||
+    photos.some(
+      (photo) => !(photo instanceof File),
+    )
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'A valid request, security check and 1 to 5 photos are required.',
+      },
+      400,
+    )
   }
+
   const { requestId, token } = credentials
   const photoFiles = photos as File[]
-  if (photoFiles.some((photo) => !photo.size || photo.size > MAX_PHOTO_BYTES)) {
-    return json(req, { error: 'Each image must be greater than 0 bytes and no larger than 5 MB.' }, 413)
+
+  if (
+    photoFiles.some(
+      (photo) =>
+        !photo.size ||
+        photo.size > MAX_PHOTO_BYTES,
+    )
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'Each image must be greater than 0 bytes and no larger than 5 MB.',
+      },
+      413,
+    )
   }
 
-  const { supabase, request } = await verifyCustomerRequest(requestId, token)
-  const existingPaths = Array.isArray(request.photo_paths) ? request.photo_paths : []
-  if (existingPaths.length + photoFiles.length > 5) {
-    return json(req, { error: 'This request can have no more than 5 photos.' }, 409)
+  const { supabase, request } =
+    await verifyCustomerRequest(
+      requestId,
+      token,
+    )
+
+  const existingPaths = Array.isArray(
+    request.photo_paths,
+  )
+    ? request.photo_paths
+    : []
+
+  if (
+    existingPaths.length + photoFiles.length > 5
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'This request can have no more than 5 photos.',
+      },
+      409,
+    )
   }
-  const verification = await verifyTurnstile(req, turnstileToken, 'photo_upload')
-  if (verification === 'unavailable') return json(req, { error: 'Security verification is temporarily unavailable. Please try again.' }, 503)
-  if (verification !== 'valid') return json(req, { error: 'Security check failed. Please complete it again.' }, 403)
+
+  const verification = await verifyTurnstile(
+    req,
+    turnstileToken,
+    'photo_upload',
+  )
+
+  if (verification === 'unavailable') {
+    return json(
+      req,
+      {
+        error:
+          'Security verification is temporarily unavailable. Please try again.',
+      },
+      503,
+    )
+  }
+
+  if (verification !== 'valid') {
+    return json(
+      req,
+      {
+        error:
+          'Security check failed. Please complete it again.',
+      },
+      403,
+    )
+  }
 
   const uploadedPaths: string[] = []
+
   for (const photo of photoFiles) {
-    const format = PHOTO_FORMATS.find((candidate) => candidate.mime === photo.type.toLowerCase())
+    const format = PHOTO_FORMATS.find(
+      (candidate) =>
+        candidate.mime === photo.type.toLowerCase(),
+    )
+
     if (!format) {
-      await cleanupUploadedPhotos(supabase, uploadedPaths)
-      return json(req, { error: 'Supported photo formats are JPEG, PNG and WebP.' }, 415)
-    }
-    const bytes = new Uint8Array(await photo.arrayBuffer())
-    if (!format.signature(bytes)) {
-      await cleanupUploadedPhotos(supabase, uploadedPaths)
-      return json(req, { error: 'A selected file does not appear to be a valid JPEG, PNG or WebP image.' }, 415)
+      await cleanupUploadedPhotos(
+        supabase,
+        uploadedPaths,
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'Supported photo formats are JPEG, PNG and WebP.',
+        },
+        415,
+      )
     }
 
-    const path = `${requestId}/${crypto.randomUUID()}.${format.extension}`
-    const { error: uploadError } = await supabase.storage.from(PHOTO_BUCKET).upload(path, bytes, {
-      contentType: format.mime,
-      cacheControl: '3600',
-      upsert: false,
-    })
-    if (uploadError) {
-      await cleanupUploadedPhotos(supabase, uploadedPaths)
-      console.error('bo-api private photo storage upload failed')
-      return json(req, { error: 'The photos could not be stored securely. Please try again.' }, 503)
+    const bytes = new Uint8Array(
+      await photo.arrayBuffer(),
+    )
+
+    if (!format.signature(bytes)) {
+      await cleanupUploadedPhotos(
+        supabase,
+        uploadedPaths,
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'A selected file does not appear to be a valid JPEG, PNG or WebP image.',
+        },
+        415,
+      )
     }
+
+    const path =
+      `${requestId}/${crypto.randomUUID()}.${format.extension}`
+
+    const { error: uploadError } = await supabase
+      .storage
+      .from(PHOTO_BUCKET)
+      .upload(path, bytes, {
+        contentType: format.mime,
+        cacheControl: '3600',
+        upsert: false,
+      })
+
+    if (uploadError) {
+      await cleanupUploadedPhotos(
+        supabase,
+        uploadedPaths,
+      )
+
+      console.error(
+        'bo-api private photo storage upload failed',
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'The photos could not be stored securely. Please try again.',
+        },
+        503,
+      )
+    }
+
     uploadedPaths.push(path)
   }
 
-  const { data: attached, error: updateError } = await supabase.rpc('bo_append_customer_photos', {
-    p_request_id: requestId,
-    p_access_token: token,
-    p_photo_paths: uploadedPaths,
-  })
+  const { data: attached, error: updateError } =
+    await supabase.rpc(
+      'bo_append_customer_photos',
+      {
+        p_request_id: requestId,
+        p_access_token: token,
+        p_photo_paths: uploadedPaths,
+      },
+    )
+
   if (updateError || attached !== true) {
-    await cleanupUploadedPhotos(supabase, uploadedPaths)
+    await cleanupUploadedPhotos(
+      supabase,
+      uploadedPaths,
+    )
+
     if (updateError) {
-      console.error('bo-api photo path persistence failed')
-      return json(req, { error: 'The photos could not be attached securely. Please try again.' }, 503)
+      console.error(
+        'bo-api photo path persistence failed',
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'The photos could not be attached securely. Please try again.',
+        },
+        503,
+      )
     }
-    return json(req, { error: 'This request can have no more than 5 photos.' }, 409)
+
+    return json(
+      req,
+      {
+        error:
+          'This request can have no more than 5 photos.',
+      },
+      409,
+    )
   }
-  return json(req, { paths: uploadedPaths }, 201)
+
+  return json(
+    req,
+    { paths: uploadedPaths },
+    201,
+  )
 }
 
-async function cleanupUploadedPhotos(supabase: ReturnType<typeof getAdminClient>, paths: string[]) {
+async function cleanupUploadedPhotos(
+  supabase: ReturnType<typeof getAdminClient>,
+  paths: string[],
+) {
   if (!paths.length) return
-  const { error } = await supabase.storage.from(PHOTO_BUCKET).remove(paths)
-  if (error) console.error('bo-api unattached photo cleanup failed')
+
+  const { error } = await supabase
+    .storage
+    .from(PHOTO_BUCKET)
+    .remove(paths)
+
+  if (error) {
+    console.error(
+      'bo-api unattached photo cleanup failed',
+    )
+  }
 }
+
+/* =========================================
+   CUSTOMER AUTHENTICATION
+========================================= */
 
 function bearerToken(req: Request): string | null {
-  const authorization = req.headers.get('Authorization')
-  if (!authorization?.toLowerCase().startsWith('bearer ')) return null
+  const authorization =
+    req.headers.get('Authorization')
+
+  if (
+    !authorization
+      ?.toLowerCase()
+      .startsWith('bearer ')
+  ) {
+    return null
+  }
+
   const token = authorization.slice(7).trim()
+
   return token || null
 }
 
 async function authenticatedUser(req: Request) {
   const token = bearerToken(req)
+
   if (!token) return null
+
   try {
     const supabase = getAdminClient()
-    const { data, error } = await supabase.auth.getUser(token)
-    if (error || !data.user) return null
+
+    const { data, error } =
+      await supabase.auth.getUser(token)
+
+    if (error || !data.user) {
+      return null
+    }
+
     return data.user
   } catch {
     return null
   }
 }
 
-async function handleSubmitServiceRequest(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-  const body = await req.json().catch(() => null) as JsonObject | null
-  if (!body) return json(req, { error: 'A valid JSON request body is required.' }, 400)
+/* =========================================
+   LEGACY SERVICE REQUEST HANDLER
+========================================= */
+
+async function handleSubmitServiceRequest(
+  req: Request,
+): Promise<Response> {
+  if (req.method !== 'POST') {
+    return json(
+      req,
+      { error: 'Method not allowed' },
+      405,
+    )
+  }
+
+  const body = await req.json().catch(() => null) as
+    | JsonObject
+    | null
+
+  if (!body) {
+    return json(
+      req,
+      {
+        error:
+          'A valid JSON request body is required.',
+      },
+      400,
+    )
+  }
 
   const accessToken = body.access_token
-  const reference = typeof body.reference === 'string' ? body.reference.trim() : ''
-  const customerName = typeof body.customer_name === 'string' ? body.customer_name.trim() : ''
-  const customerPhone = typeof body.customer_phone === 'string' ? body.customer_phone.trim() : ''
-  const service = typeof body.service === 'string' ? body.service.trim() : ''
-  const propertyType = typeof body.property_type === 'string' ? body.property_type.trim() : ''
-  const location = typeof body.location === 'string' ? body.location.trim() : ''
-  const description = typeof body.description === 'string' ? body.description.trim() : null
-  const customerLat = typeof body.customer_lat === 'number' ? body.customer_lat : null
-  const customerLng = typeof body.customer_lng === 'number' ? body.customer_lng : null
 
-  if (typeof accessToken !== 'string' || !TOKEN_PATTERN.test(accessToken)
-    || reference.length < 3 || reference.length > 32
-    || customerName.length < 2 || customerName.length > 100
-    || customerPhone.length < 7 || customerPhone.length > 20
-    || service.length < 2 || service.length > 100
-    || propertyType.length < 2 || propertyType.length > 100
-    || location.length < 2 || location.length > 200
-    || (description !== null && description.length > 2000)
-    || (customerLat !== null && (customerLat < -90 || customerLat > 90))
-    || (customerLng !== null && (customerLng < -180 || customerLng > 180))) {
-    return json(req, { error: 'The service request contains invalid required details.' }, 400)
+  const reference =
+    typeof body.reference === 'string'
+      ? body.reference.trim()
+      : ''
+
+  const customerName =
+    typeof body.customer_name === 'string'
+      ? body.customer_name.trim()
+      : ''
+
+  const customerPhone =
+    typeof body.customer_phone === 'string'
+      ? body.customer_phone.trim()
+      : ''
+
+  const service =
+    typeof body.service === 'string'
+      ? body.service.trim()
+      : ''
+
+  const propertyType =
+    typeof body.property_type === 'string'
+      ? body.property_type.trim()
+      : ''
+
+  const location =
+    typeof body.location === 'string'
+      ? body.location.trim()
+      : ''
+
+  const description =
+    typeof body.description === 'string'
+      ? body.description.trim()
+      : null
+
+  const customerLat =
+    typeof body.customer_lat === 'number'
+      ? body.customer_lat
+      : null
+
+  const customerLng =
+    typeof body.customer_lng === 'number'
+      ? body.customer_lng
+      : null
+
+  if (
+    typeof accessToken !== 'string' ||
+    !TOKEN_PATTERN.test(accessToken) ||
+    reference.length < 3 ||
+    reference.length > 32 ||
+    customerName.length < 2 ||
+    customerName.length > 100 ||
+    customerPhone.length < 7 ||
+    customerPhone.length > 20 ||
+    service.length < 2 ||
+    service.length > 100 ||
+    propertyType.length < 2 ||
+    propertyType.length > 100 ||
+    location.length < 2 ||
+    location.length > 200 ||
+    (description !== null &&
+      description.length > 2000) ||
+    (customerLat !== null &&
+      (customerLat < -90 || customerLat > 90)) ||
+    (customerLng !== null &&
+      (customerLng < -180 || customerLng > 180))
+  ) {
+    return json(
+      req,
+      {
+        error:
+          'The service request contains invalid required details.',
+      },
+      400,
+    )
   }
 
   const user = await authenticatedUser(req)
   const supabase = getAdminClient()
+
   const { data, error } = await supabase
     .from('service_requests')
     .insert({
@@ -459,177 +1293,549 @@ async function handleSubmitServiceRequest(req: Request): Promise<Response> {
     .single()
 
   if (error || !data) {
-    console.error('bo-api service request insert failed')
-    return json(req, { error: 'The service request could not be saved. Please try again.' }, 503)
+    console.error(
+      'bo-api service request insert failed',
+    )
+
+    return json(
+      req,
+      {
+        error:
+          'The service request could not be saved. Please try again.',
+      },
+      503,
+    )
   }
-  return json(req, { id: data.id, reference: data.reference }, 201)
+
+  return json(
+    req,
+    {
+      id: data.id,
+      reference: data.reference,
+    },
+    201,
+  )
 }
 
-async function handleClaimCustomerRequest(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+/* =========================================
+   CLAIM CUSTOMER REQUEST
+========================================= */
+
+async function handleClaimCustomerRequest(
+  req: Request,
+): Promise<Response> {
+  if (req.method !== 'POST') {
+    return json(
+      req,
+      { error: 'Method not allowed' },
+      405,
+    )
+  }
+
   const user = await authenticatedUser(req)
-  if (!user) return json(req, { error: 'A valid customer sign-in is required.' }, 401)
-  const body = await req.json().catch(() => null) as JsonObject | null
-  if (!body || !validRequestCredentials(body.request_id, body.access_token)) {
-    return json(req, { error: 'A valid request ID and access token are required.' }, 400)
+
+  if (!user) {
+    return json(
+      req,
+      {
+        error:
+          'A valid customer sign-in is required.',
+      },
+      401,
+    )
+  }
+
+  const body = await req.json().catch(() => null) as
+    | JsonObject
+    | null
+
+  // FIX: Use the existing credentials parser.
+  const credentials = body
+    ? parseRequestCredentials(
+        body.request_id,
+        body.access_token,
+      )
+    : null
+
+  if (!credentials) {
+    return json(
+      req,
+      {
+        error:
+          'A valid request ID and access token are required.',
+      },
+      400,
+    )
   }
 
   const supabase = getAdminClient()
+
   const { data, error } = await supabase
     .from('service_requests')
-    .update({ customer_user_id: user.id, customer_email: user.email ?? null })
-    .eq('id', body.request_id)
-    .eq('access_token', body.access_token)
+    .update({
+      customer_user_id: user.id,
+      customer_email: user.email ?? null,
+    })
+    // FIX: Use validated credentials.
+    .eq('id', credentials.requestId)
+    .eq('access_token', credentials.token)
     .select('id')
     .maybeSingle()
-  if (error) return json(req, { error: 'The request could not be claimed. Please try again.' }, 503)
-  if (!data) return json(req, { error: 'Request not found or access denied.' }, 404)
-  return json(req, { id: data.id, claimed: true })
+
+  if (error) {
+    return json(
+      req,
+      {
+        error:
+          'The request could not be claimed. Please try again.',
+      },
+      503,
+    )
+  }
+
+  if (!data) {
+    return json(
+      req,
+      {
+        error:
+          'Request not found or access denied.',
+      },
+      404,
+    )
+  }
+
+  return json(
+    req,
+    {
+      id: data.id,
+      claimed: true,
+    },
+  )
 }
 
-async function handleCustomerAccount(req: Request): Promise<Response> {
-  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+/* =========================================
+   CUSTOMER ACCOUNT
+========================================= */
+
+async function handleCustomerAccount(
+  req: Request,
+): Promise<Response> {
+  if (req.method !== 'POST') {
+    return json(
+      req,
+      { error: 'Method not allowed' },
+      405,
+    )
+  }
+
   const user = await authenticatedUser(req)
-  if (!user) return json(req, { error: 'A valid customer sign-in is required.' }, 401)
+
+  if (!user) {
+    return json(
+      req,
+      {
+        error:
+          'A valid customer sign-in is required.',
+      },
+      401,
+    )
+  }
 
   const supabase = getAdminClient()
-  const email = user.email?.trim().toLowerCase() ?? null
-  const { data: ownedRequests, error: ownedError } = await supabase
-    .from('service_requests')
-    .select('id, reference, service, status, created_at, location, customer_name, customer_phone')
-    .eq('customer_user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(30)
 
-  if (ownedError) {
-    console.error('bo-api customer account request lookup failed')
-    return json(req, { error: 'Customer requests could not be loaded.' }, 503)
-  }
-  let requests = ownedRequests ?? []
-  if (email) {
-    const { data: emailRequests, error: emailError } = await supabase
+  const email =
+    user.email?.trim().toLowerCase() ?? null
+
+  const { data: ownedRequests, error: ownedError } =
+    await supabase
       .from('service_requests')
-      .select('id, reference, service, status, created_at, location, customer_name, customer_phone')
-      .ilike('customer_email', email)
+      .select(
+        'id, reference, service, status, created_at, location, customer_name, customer_phone',
+      )
+      .eq('customer_user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(30)
+
+  if (ownedError) {
+    console.error(
+      'bo-api customer account request lookup failed',
+    )
+
+    return json(
+      req,
+      {
+        error:
+          'Customer requests could not be loaded.',
+      },
+      503,
+    )
+  }
+
+  let requests = ownedRequests ?? []
+
+  if (email) {
+    const { data: emailRequests, error: emailError } =
+      await supabase
+        .from('service_requests')
+        .select(
+          'id, reference, service, status, created_at, location, customer_name, customer_phone',
+        )
+        .ilike('customer_email', email)
+        .order('created_at', { ascending: false })
+        .limit(30)
+
     if (emailError) {
-      console.error('bo-api customer account email lookup failed')
-      return json(req, { error: 'Customer requests could not be loaded.' }, 503)
+      console.error(
+        'bo-api customer account email lookup failed',
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'Customer requests could not be loaded.',
+        },
+        503,
+      )
     }
-    const seen = new Set(requests.map((request) => request.id))
+
+    const seen = new Set(
+      requests.map((request) => request.id),
+    )
+
     for (const request of emailRequests ?? []) {
-      if (!seen.has(request.id)) requests.push(request)
+      if (!seen.has(request.id)) {
+        requests.push(request)
+      }
     }
   }
 
   let customers: JsonObject[] = []
+
   if (email) {
-    const { data: customerRows, error: customerError } = await supabase
+    const {
+      data: customerRows,
+      error: customerError,
+    } = await supabase
       .from('customers')
-      .select('full_name, phone, email, location')
+      .select(
+        'full_name, phone, email, location',
+      )
       .eq('email', email)
       .limit(10)
+
     if (customerError) {
-      console.error('bo-api customer profile lookup failed')
-      return json(req, { error: 'Customer profile could not be loaded.' }, 503)
+      console.error(
+        'bo-api customer profile lookup failed',
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'Customer profile could not be loaded.',
+        },
+        503,
+      )
     }
+
     customers = customerRows ?? []
   }
 
-  return json(req, { requests: requests ?? [], customers })
+  return json(req, {
+    requests: requests ?? [],
+    customers,
+  })
 }
 
+/* =========================================
+   TOKEN GENERATION
+========================================= */
+
 function randomToken(length: number): string {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-  const bytes = crypto.getRandomValues(new Uint8Array(length))
+  const alphabet =
+    'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+  const bytes = crypto.getRandomValues(
+    new Uint8Array(length),
+  )
+
   let out = ''
-  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length]
+
+  for (let i = 0; i < length; i++) {
+    out += alphabet[
+      bytes[i] % alphabet.length
+    ]
+  }
+
   return out
 }
 
-async function sha256Hex(input: string): Promise<string> {
+async function sha256Hex(
+  input: string,
+): Promise<string> {
   const data = new TextEncoder().encode(input)
-  const digest = await crypto.subtle.digest('SHA-256', data)
-  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
+
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    data,
+  )
+
+  return Array.from(
+    new Uint8Array(digest),
+  )
+    .map((byte) =>
+      byte.toString(16).padStart(2, '0')
+    )
+    .join('')
 }
+
+/* =========================================
+   MAIN API ROUTER
+========================================= */
 
 Deno.serve(async (req: Request) => {
   if (!isAllowedOrigin(req)) {
-    return json(req, { error: 'Origin is not allowed.' }, 403)
+    return json(
+      req,
+      { error: 'Origin is not allowed.' },
+      403,
+    )
   }
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) })
 
-  const action = new URL(req.url).pathname.split('/').filter(Boolean).pop()
+  if (req.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: corsHeaders(req),
+    })
+  }
+
+  const action = new URL(req.url)
+    .pathname
+    .split('/')
+    .filter(Boolean)
+    .pop()
+
   try {
-    if (req.method === 'GET' && ['', 'bo-api', 'health', 'api'].includes(action ?? '')) {
-      return json(req, { status: 'OK', service: 'B.O Electrical Solutions Backend' })
+    if (
+      req.method === 'GET' &&
+      ['', 'bo-api', 'health', 'api'].includes(
+        action ?? '',
+      )
+    ) {
+      return json(req, {
+        status: 'OK',
+        service: 'B.O Electrical Solutions Backend',
+      })
     }
+
     if (action === 'issue-access-token') {
-      if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-      const limit = rateLimit(req, action, 10)
+      if (req.method !== 'POST') {
+        return json(
+          req,
+          { error: 'Method not allowed' },
+          405,
+        )
+      }
+
+      const limit = rateLimit(
+        req,
+        action,
+        10,
+      )
+
       if (!limit.allowed) {
-        const response = json(req, { error: 'Too many token requests. Please try again later.' }, 429)
-        response.headers.set('Retry-After', String(limit.retryAfter))
+        const response = json(
+          req,
+          {
+            error:
+              'Too many token requests. Please try again later.',
+          },
+          429,
+        )
+
+        response.headers.set(
+          'Retry-After',
+          String(limit.retryAfter),
+        )
+
         return response
       }
+
       const token = randomToken(48)
       const tokenHash = await sha256Hex(token)
-      return json(req, { token, tokenHash })
+
+      return json(req, {
+        token,
+        tokenHash,
+      })
     }
+
     if (action === 'customer-messages') {
-      const limit = rateLimit(req, action, 60)
+      const limit = rateLimit(
+        req,
+        action,
+        60,
+      )
+
       if (!limit.allowed) {
-        const response = json(req, { error: 'Too many message requests. Please try again later.' }, 429)
-        response.headers.set('Retry-After', String(limit.retryAfter))
+        const response = json(
+          req,
+          {
+            error:
+              'Too many message requests. Please try again later.',
+          },
+          429,
+        )
+
+        response.headers.set(
+          'Retry-After',
+          String(limit.retryAfter),
+        )
+
         return response
       }
+
       return await handleCustomerMessages(req)
     }
 
     if (action === 'upload-request-photo') {
-      const limit = rateLimit(req, action, 10)
+      const limit = rateLimit(
+        req,
+        action,
+        10,
+      )
+
       if (!limit.allowed) {
-        const response = json(req, { error: 'Too many photo uploads. Please try again later.' }, 429)
-        response.headers.set('Retry-After', String(limit.retryAfter))
+        const response = json(
+          req,
+          {
+            error:
+              'Too many photo uploads. Please try again later.',
+          },
+          429,
+        )
+
+        response.headers.set(
+          'Retry-After',
+          String(limit.retryAfter),
+        )
+
         return response
       }
+
       return await handlePhotoUpload(req)
     }
 
     if (action === 'submit-service-request') {
-      const limit = rateLimit(req, action, 20)
+      const limit = rateLimit(
+        req,
+        action,
+        20,
+      )
+
       if (!limit.allowed) {
-        const response = json(req, { error: 'Too many service request submissions. Please try again later.' }, 429)
-        response.headers.set('Retry-After', String(limit.retryAfter))
+        const response = json(
+          req,
+          {
+            error:
+              'Too many service request submissions. Please try again later.',
+          },
+          429,
+        )
+
+        response.headers.set(
+          'Retry-After',
+          String(limit.retryAfter),
+        )
+
         return response
       }
+
       return await handleServiceRequestSubmit(req)
     }
 
     if (action === 'claim-customer-request') {
-      const limit = rateLimit(req, action, 20)
+      const limit = rateLimit(
+        req,
+        action,
+        20,
+      )
+
       if (!limit.allowed) {
-        const response = json(req, { error: 'Too many account claim requests. Please try again later.' }, 429)
-        response.headers.set('Retry-After', String(limit.retryAfter))
+        const response = json(
+          req,
+          {
+            error:
+              'Too many account claim requests. Please try again later.',
+          },
+          429,
+        )
+
+        response.headers.set(
+          'Retry-After',
+          String(limit.retryAfter),
+        )
+
         return response
       }
+
       return await handleClaimCustomerRequest(req)
     }
 
     if (action === 'customer-account') {
-      const limit = rateLimit(req, action, 60)
+      const limit = rateLimit(
+        req,
+        action,
+        60,
+      )
+
       if (!limit.allowed) {
-        const response = json(req, { error: 'Too many account requests. Please try again later.' }, 429)
-        response.headers.set('Retry-After', String(limit.retryAfter))
+        const response = json(
+          req,
+          {
+            error:
+              'Too many account requests. Please try again later.',
+          },
+          429,
+        )
+
+        response.headers.set(
+          'Retry-After',
+          String(limit.retryAfter),
+        )
+
         return response
       }
+
       return await handleCustomerAccount(req)
     }
-    return json(req, { error: 'Not found' }, 404)
+
+    return json(
+      req,
+      { error: 'Not found' },
+      404,
+    )
   } catch (error) {
-    if (error instanceof Response) return json(req, { error: await error.text() }, error.status)
-    console.error('bo-api request failed unexpectedly')
-    return json(req, { error: 'Something went wrong. Please try again.' }, 500)
+    if (error instanceof Response) {
+      return json(
+        req,
+        { error: await error.text() },
+        error.status,
+      )
+    }
+
+    console.error(
+      'bo-api request failed unexpectedly',
+    )
+
+    return json(
+      req,
+      {
+        error:
+          'Something went wrong. Please try again.',
+      },
+      500,
+    )
   }
 })
