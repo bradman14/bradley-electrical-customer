@@ -8,6 +8,7 @@
     "prebuild": "node scripts/generate-icons.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --test tests/*.test.ts",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
     "build:android": "npm run build && npx cap sync android",

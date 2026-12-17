@@ -4,6 +4,7 @@ import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 const ALLOWED_ORIGINS = new Set([
   'https://bradley-electrical.bradleyodindo.workers.dev',
   'https://bradley-electrical-customer.bradleyodindo.workers.dev',
+  'https://app.boelectrical',
   'http://localhost:5173',
 ])
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
@@ -12,6 +13,8 @@ const MAX_REQUEST_BODY_BYTES = MAX_PHOTO_BYTES + 64 * 1024
 const PHOTO_BUCKET = 'service-photos'
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
+const rateBuckets = new Map<string, { count: number; resetAt: number }>()
 
 type JsonObject = Record<string, unknown>
 type PhotoFormat = { mime: string; extension: string; signature: (bytes: Uint8Array) => boolean }
@@ -34,14 +37,41 @@ const PHOTO_FORMATS: PhotoFormat[] = [
   },
 ]
 
-function corsHeaders(_req: Request): Headers {
+function corsHeaders(req: Request): Headers {
   // This endpoint authenticates each customer with their per-request access token
-  // and does not use browser cookies. The SDK's wildcard CORS headers support
-  // installed PWAs and future hosting origins without breaking preflight checks.
+  // and does not use browser cookies.
   const headers = new Headers(sdkCorsHeaders)
+  headers.delete('Access-Control-Allow-Origin')
+  const origin = req.headers.get('Origin')
+  if (!origin || ALLOWED_ORIGINS.has(origin)) {
+    if (origin) headers.set('Access-Control-Allow-Origin', origin)
+  }
+  headers.set('Vary', 'Origin')
   headers.set('Access-Control-Max-Age', '86400')
   headers.set('Cache-Control', 'no-store')
   return headers
+}
+
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.get('Origin')
+  return origin === null || ALLOWED_ORIGINS.has(origin)
+}
+
+function rateLimit(req: Request, action: string, limit: number): { allowed: boolean; retryAfter: number } {
+  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  const client = forwarded || req.headers.get('x-real-ip') || 'unknown'
+  const key = `${action}:${client}`
+  const now = Date.now()
+  const bucket = rateBuckets.get(key)
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS })
+    return { allowed: true, retryAfter: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000) }
+  }
+  bucket.count += 1
+  if (bucket.count > limit) {
+    return { allowed: false, retryAfter: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) }
+  }
+  return { allowed: true, retryAfter: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)) }
 }
 
 function json(req: Request, body: JsonObject, status = 200): Response {
@@ -190,6 +220,160 @@ async function handlePhotoUpload(req: Request): Promise<Response> {
   return json(req, { path }, 201)
 }
 
+function bearerToken(req: Request): string | null {
+  const authorization = req.headers.get('Authorization')
+  if (!authorization?.toLowerCase().startsWith('bearer ')) return null
+  const token = authorization.slice(7).trim()
+  return token || null
+}
+
+async function authenticatedUser(req: Request) {
+  const token = bearerToken(req)
+  if (!token) return null
+  try {
+    const supabase = getAdminClient()
+    const { data, error } = await supabase.auth.getUser(token)
+    if (error || !data.user) return null
+    return data.user
+  } catch {
+    return null
+  }
+}
+
+async function handleSubmitServiceRequest(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+  const body = await req.json().catch(() => null) as JsonObject | null
+  if (!body) return json(req, { error: 'A valid JSON request body is required.' }, 400)
+
+  const accessToken = body.access_token
+  const reference = typeof body.reference === 'string' ? body.reference.trim() : ''
+  const customerName = typeof body.customer_name === 'string' ? body.customer_name.trim() : ''
+  const customerPhone = typeof body.customer_phone === 'string' ? body.customer_phone.trim() : ''
+  const service = typeof body.service === 'string' ? body.service.trim() : ''
+  const propertyType = typeof body.property_type === 'string' ? body.property_type.trim() : ''
+  const location = typeof body.location === 'string' ? body.location.trim() : ''
+  const description = typeof body.description === 'string' ? body.description.trim() : null
+  const customerLat = typeof body.customer_lat === 'number' ? body.customer_lat : null
+  const customerLng = typeof body.customer_lng === 'number' ? body.customer_lng : null
+
+  if (typeof accessToken !== 'string' || !TOKEN_PATTERN.test(accessToken)
+    || reference.length < 3 || reference.length > 32
+    || customerName.length < 2 || customerName.length > 100
+    || customerPhone.length < 7 || customerPhone.length > 20
+    || service.length < 2 || service.length > 100
+    || propertyType.length < 2 || propertyType.length > 100
+    || location.length < 2 || location.length > 200
+    || (description !== null && description.length > 2000)
+    || (customerLat !== null && (customerLat < -90 || customerLat > 90))
+    || (customerLng !== null && (customerLng < -180 || customerLng > 180))) {
+    return json(req, { error: 'The service request contains invalid required details.' }, 400)
+  }
+
+  const user = await authenticatedUser(req)
+  const supabase = getAdminClient()
+  const { data, error } = await supabase
+    .from('service_requests')
+    .insert({
+      reference,
+      access_token: accessToken,
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      service,
+      property_type: propertyType,
+      location,
+      description,
+      customer_lat: customerLat,
+      customer_lng: customerLng,
+      status: 'received',
+      electrician_name: null,
+      customer_user_id: user?.id ?? null,
+      customer_email: user?.email ?? null,
+    })
+    .select('id, reference')
+    .single()
+
+  if (error || !data) {
+    console.error('bo-api service request insert failed')
+    return json(req, { error: 'The service request could not be saved. Please try again.' }, 503)
+  }
+  return json(req, { id: data.id, reference: data.reference }, 201)
+}
+
+async function handleClaimCustomerRequest(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+  const user = await authenticatedUser(req)
+  if (!user) return json(req, { error: 'A valid customer sign-in is required.' }, 401)
+  const body = await req.json().catch(() => null) as JsonObject | null
+  if (!body || !validRequestCredentials(body.request_id, body.access_token)) {
+    return json(req, { error: 'A valid request ID and access token are required.' }, 400)
+  }
+
+  const supabase = getAdminClient()
+  const { data, error } = await supabase
+    .from('service_requests')
+    .update({ customer_user_id: user.id, customer_email: user.email ?? null })
+    .eq('id', body.request_id)
+    .eq('access_token', body.access_token)
+    .select('id')
+    .maybeSingle()
+  if (error) return json(req, { error: 'The request could not be claimed. Please try again.' }, 503)
+  if (!data) return json(req, { error: 'Request not found or access denied.' }, 404)
+  return json(req, { id: data.id, claimed: true })
+}
+
+async function handleCustomerAccount(req: Request): Promise<Response> {
+  if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+  const user = await authenticatedUser(req)
+  if (!user) return json(req, { error: 'A valid customer sign-in is required.' }, 401)
+
+  const supabase = getAdminClient()
+  const email = user.email?.trim().toLowerCase() ?? null
+  const { data: ownedRequests, error: ownedError } = await supabase
+    .from('service_requests')
+    .select('id, reference, service, status, created_at, location, customer_name, customer_phone')
+    .eq('customer_user_id', user.id)
+    .order('created_at', { ascending: false })
+    .limit(30)
+
+  if (ownedError) {
+    console.error('bo-api customer account request lookup failed')
+    return json(req, { error: 'Customer requests could not be loaded.' }, 503)
+  }
+  let requests = ownedRequests ?? []
+  if (email) {
+    const { data: emailRequests, error: emailError } = await supabase
+      .from('service_requests')
+      .select('id, reference, service, status, created_at, location, customer_name, customer_phone')
+      .ilike('customer_email', email)
+      .order('created_at', { ascending: false })
+      .limit(30)
+    if (emailError) {
+      console.error('bo-api customer account email lookup failed')
+      return json(req, { error: 'Customer requests could not be loaded.' }, 503)
+    }
+    const seen = new Set(requests.map((request) => request.id))
+    for (const request of emailRequests ?? []) {
+      if (!seen.has(request.id)) requests.push(request)
+    }
+  }
+
+  let customers: JsonObject[] = []
+  if (email) {
+    const { data: customerRows, error: customerError } = await supabase
+      .from('customers')
+      .select('full_name, phone, email, location')
+      .eq('email', email)
+      .limit(10)
+    if (customerError) {
+      console.error('bo-api customer profile lookup failed')
+      return json(req, { error: 'Customer profile could not be loaded.' }, 503)
+    }
+    customers = customerRows ?? []
+  }
+
+  return json(req, { requests: requests ?? [], customers })
+}
+
 function randomToken(length: number): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
   const bytes = crypto.getRandomValues(new Uint8Array(length))
@@ -205,6 +389,9 @@ async function sha256Hex(input: string): Promise<string> {
 }
 
 Deno.serve(async (req: Request) => {
+  if (!isAllowedOrigin(req)) {
+    return json(req, { error: 'Origin is not allowed.' }, 403)
+  }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) })
 
   const action = new URL(req.url).pathname.split('/').filter(Boolean).pop()
@@ -214,12 +401,61 @@ Deno.serve(async (req: Request) => {
     }
     if (action === 'issue-access-token') {
       if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
+      const limit = rateLimit(req, action, 10)
+      if (!limit.allowed) {
+        const response = json(req, { error: 'Too many token requests. Please try again later.' }, 429)
+        response.headers.set('Retry-After', String(limit.retryAfter))
+        return response
+      }
       const token = randomToken(48)
       const tokenHash = await sha256Hex(token)
       return json(req, { token, tokenHash })
     }
-    if (action === 'customer-messages') return await handleCustomerMessages(req)
-    if (action === 'upload-request-photo') return await handlePhotoUpload(req)
+    if (action === 'customer-messages') {
+      const limit = rateLimit(req, action, 60)
+      if (!limit.allowed) {
+        const response = json(req, { error: 'Too many message requests. Please try again later.' }, 429)
+        response.headers.set('Retry-After', String(limit.retryAfter))
+        return response
+      }
+      return await handleCustomerMessages(req)
+    }
+    if (action === 'upload-request-photo') {
+      const limit = rateLimit(req, action, 10)
+      if (!limit.allowed) {
+        const response = json(req, { error: 'Too many photo uploads. Please try again later.' }, 429)
+        response.headers.set('Retry-After', String(limit.retryAfter))
+        return response
+      }
+      return await handlePhotoUpload(req)
+    }
+    if (action === 'submit-service-request') {
+      const limit = rateLimit(req, action, 20)
+      if (!limit.allowed) {
+        const response = json(req, { error: 'Too many service request submissions. Please try again later.' }, 429)
+        response.headers.set('Retry-After', String(limit.retryAfter))
+        return response
+      }
+      return await handleSubmitServiceRequest(req)
+    }
+    if (action === 'claim-customer-request') {
+      const limit = rateLimit(req, action, 20)
+      if (!limit.allowed) {
+        const response = json(req, { error: 'Too many account claim requests. Please try again later.' }, 429)
+        response.headers.set('Retry-After', String(limit.retryAfter))
+        return response
+      }
+      return await handleClaimCustomerRequest(req)
+    }
+    if (action === 'customer-account') {
+      const limit = rateLimit(req, action, 60)
+      if (!limit.allowed) {
+        const response = json(req, { error: 'Too many account requests. Please try again later.' }, 429)
+        response.headers.set('Retry-After', String(limit.retryAfter))
+        return response
+      }
+      return await handleCustomerAccount(req)
+    }
     return json(req, { error: 'Not found' }, 404)
   } catch (error) {
     if (error instanceof Response) return json(req, { error: await error.text() }, error.status)

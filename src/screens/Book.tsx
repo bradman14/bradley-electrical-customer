@@ -3,8 +3,8 @@ import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { SERVICES, PROPERTY_TYPES } from '../lib/services'
-import { storeRequest, uploadPhotos } from '../lib/session'
-import { supabase } from '../lib/supabase'
+import { consumeSelectedService, getSelectedService, storeRequest, uploadPhotos } from '../lib/session'
+import { submitServiceRequest } from '../lib/customer-api'
 
 type Submitted = {
   reference: string
@@ -17,7 +17,12 @@ export function Book({ go }: { go: (tab: string) => void }) {
 
   const [name, setName] = useState(() => getSavedCustomerProfile().name)
   const [phone, setPhone] = useState(() => getSavedCustomerProfile().phone)
-  const [service, setService] = useState(SERVICES[0].name)
+  const [service, setService] = useState(() => {
+    const selected = getSelectedService()
+    return selected && SERVICES.some((item) => item.name === selected)
+      ? selected
+      : SERVICES[0].name
+  })
   const [propertyType, setPropertyType] = useState(PROPERTY_TYPES[0])
   const [location, setLocation] = useState(() => getSavedCustomerProfile().location)
   const [landmark, setLandmark] = useState('')
@@ -32,6 +37,10 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [saving, setSaving] = useState(false)
   const cameraRef = useRef<HTMLInputElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    consumeSelectedService()
+  }, [])
 
   useEffect(() => {
     const urls = photos.map((file) => URL.createObjectURL(file))
@@ -101,13 +110,13 @@ export function Book({ go }: { go: (tab: string) => void }) {
       const created = await ensureRequestRow({
         fields: {
           customer_name: name.trim(),
-          phone: normalizedPhone,
+          customer_phone: normalizedPhone,
           service,
           property_type: propertyType,
           location: landmark.trim() ? `${location.trim()} (Near: ${landmark.trim()})` : location.trim(),
-          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
-          latitude: gps?.lat ?? null,
-          longitude: gps?.lng ?? null,
+          description: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
+          customer_lat: gps?.lat ?? null,
+          customer_lng: gps?.lng ?? null,
         },
         photos,
       })
@@ -311,28 +320,25 @@ async function ensureRequestRow(args: {
   const newToken = randomToken(48)
   const reference = `BO-${randomToken(8).toUpperCase()}`
   const previousToken = localStorage.getItem('bo_access_token')
-  const { data: authData } = await supabase.auth.getUser()
-  const customerUser = authData.user
-
-  // INSERT ... RETURNING is also checked by the request SELECT policy, so
-  // attach the new token for this request and restore the previous one on error.
   localStorage.setItem('bo_access_token', newToken)
-  const { data: created, error: insErr } = await supabase
-    .from('service_requests')
-    .insert({
+  let created: { id: string; reference: string }
+  try {
+    created = await submitServiceRequest({
       access_token: newToken,
       reference,
-      customer_user_id: customerUser?.id ?? null,
-      customer_email: customerUser?.email ?? null,
-      ...fields,
+      customer_name: String(fields.customer_name),
+      customer_phone: String(fields.customer_phone),
+      service: String(fields.service),
+      property_type: String(fields.property_type),
+      location: String(fields.location),
+      description: fields.description == null ? null : String(fields.description),
+      customer_lat: typeof fields.customer_lat === 'number' ? fields.customer_lat : null,
+      customer_lng: typeof fields.customer_lng === 'number' ? fields.customer_lng : null,
     })
-    .select('id, reference')
-    .single()
-
-  if (insErr || !created) {
+  } catch (error) {
     if (previousToken) localStorage.setItem('bo_access_token', previousToken)
     else localStorage.removeItem('bo_access_token')
-    throw insErr ?? new Error('insert failed')
+    throw error
   }
 
   storeRequest(newToken, { id: created.id, reference: created.reference })
