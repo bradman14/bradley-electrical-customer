@@ -1472,20 +1472,43 @@ Deno.serve(async (incomingReq: Request) => {
       console.error('bo-api proxy signing secret is not configured')
       return json(req, { error: 'The customer API is temporarily unavailable.' }, 503)
     }
-    const verified = await verifyProxyRequest(
-      req,
-      action ?? '',
-      proxySecret,
-      async (nonceHash) => {
-        const { data, error } = await getAdminClient().rpc(
-          'bo_consume_edge_proxy_nonce',
-          { p_nonce_hash: nonceHash },
-        )
-        return !error && data === true
-      },
-    )
-    if (!verified) return json(req, { error: 'Request could not be verified.' }, 401)
-    req = verified.request
+    const proxyHeadersPresent = [
+      'X-BO-Proxy-Time',
+      'X-BO-Proxy-Nonce',
+      'X-BO-Client-IP',
+      'X-BO-Proxy-Signature',
+    ].some((name) => req.headers.has(name))
+
+    if (proxyHeadersPresent) {
+      const verified = await verifyProxyRequest(
+        req,
+        action ?? '',
+        proxySecret,
+        async (nonceHash) => {
+          const { data, error } = await getAdminClient().rpc(
+            'bo_consume_edge_proxy_nonce',
+            { p_nonce_hash: nonceHash },
+          )
+          return !error && data === true
+        },
+      )
+      if (!verified) return json(req, { error: 'Request could not be verified.' }, 401)
+      req = verified.request
+    } else {
+      // Temporary bridge for already-installed app versions during release.
+      // Disable this compatibility path after the Worker-backed app is live.
+      const requireSignedProxy = Deno.env.get('REQUIRE_SIGNED_PROXY') !== 'false'
+      if (requireSignedProxy) {
+        return json(req, { error: 'Request could not be verified.' }, 401)
+      }
+      const trustedIp = req.headers.get('CF-Connecting-IP')?.trim()
+      if (!trustedIp || trustedIp.length > 64 || trustedIp.includes(',')) {
+        return json(req, { error: 'Request could not be verified.' }, 401)
+      }
+      const headers = new Headers(req.headers)
+      headers.set('X-BO-Verified-Client-IP', trustedIp)
+      req = new Request(req, { headers })
+    }
 
     if (action === 'issue-access-token') {
       if (req.method !== 'POST') {
