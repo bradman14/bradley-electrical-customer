@@ -91,13 +91,19 @@ async function proxyApi(request: Request, env: Env): Promise<Response> {
   forwardHeaders.set("X-BO-Proxy-Signature", signature);
 
   const endpoint = `${env.SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/bo-api/${action}`;
-  const upstream = await fetch(endpoint, {
-    method: "POST",
-    headers: forwardHeaders,
-    body,
-    redirect: "manual",
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: forwardHeaders,
+      body,
+      redirect: "manual",
+    });
+  } catch {
+    return json({ error: "The customer API is temporarily unreachable." }, 503, headers);
+  }
   const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.delete("Access-Control-Allow-Origin");
   const cors = corsHeaders(request, env);
   cors.forEach((value, key) => responseHeaders.set(key, value));
   responseHeaders.set("Cache-Control", "no-store");
