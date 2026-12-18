@@ -1,10 +1,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 
 const ALLOWED_ORIGINS = new Set([
   'https://bradley-electrical.bradleyodindo.workers.dev',
   'https://bradley-electrical-customer.bradleyodindo.workers.dev',
+  'https://app.boelectrical',
+  'https://localhost',
+  'capacitor://localhost',
   'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
 ])
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 const MAX_MESSAGE_LENGTH = 2000
@@ -34,11 +39,22 @@ const PHOTO_FORMATS: PhotoFormat[] = [
   },
 ]
 
-function corsHeaders(_req: Request): Headers {
+function isAllowedOrigin(origin: string | null): boolean {
+  return origin !== null && ALLOWED_ORIGINS.has(origin)
+}
+
+function corsHeaders(req: Request): Headers {
   // This endpoint authenticates each customer with their per-request access token
-  // and does not use browser cookies. The SDK's wildcard CORS headers support
-  // installed PWAs and future hosting origins without breaking preflight checks.
-  const headers = new Headers(sdkCorsHeaders)
+  // and does not use browser cookies. Reflect only configured web, native and
+  // local-development origins instead of using wildcard CORS.
+  const headers = new Headers()
+  const origin = req.headers.get('Origin')
+  if (isAllowedOrigin(origin)) {
+    headers.set('Access-Control-Allow-Origin', origin as string)
+    headers.set('Vary', 'Origin')
+  }
+  headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+  headers.set('Access-Control-Allow-Headers', 'authorization, x-client-info, apikey, content-type, bo_access_token')
   headers.set('Access-Control-Max-Age', '86400')
   headers.set('Cache-Control', 'no-store')
   return headers
@@ -190,33 +206,17 @@ async function handlePhotoUpload(req: Request): Promise<Response> {
   return json(req, { path }, 201)
 }
 
-function randomToken(length: number): string {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-  const bytes = crypto.getRandomValues(new Uint8Array(length))
-  let out = ''
-  for (let i = 0; i < length; i++) out += alphabet[bytes[i] % alphabet.length]
-  return out
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input)
-  const digest = await crypto.subtle.digest('SHA-256', data)
-  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get('Origin')
+  if (origin !== null && !isAllowedOrigin(origin)) {
+    return json(req, { error: 'Origin not allowed' }, 403)
+  }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(req) })
 
   const action = new URL(req.url).pathname.split('/').filter(Boolean).pop()
   try {
     if (req.method === 'GET' && ['', 'bo-api', 'health', 'api'].includes(action ?? '')) {
       return json(req, { status: 'OK', service: 'B.O Electrical Solutions Backend' })
-    }
-    if (action === 'issue-access-token') {
-      if (req.method !== 'POST') return json(req, { error: 'Method not allowed' }, 405)
-      const token = randomToken(48)
-      const tokenHash = await sha256Hex(token)
-      return json(req, { token, tokenHash })
     }
     if (action === 'customer-messages') return await handleCustomerMessages(req)
     if (action === 'upload-request-photo') return await handlePhotoUpload(req)

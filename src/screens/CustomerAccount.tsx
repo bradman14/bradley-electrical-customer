@@ -38,7 +38,7 @@ type PortalData = {
   customers: { full_name: string; phone: string; location: string }[]
   quotations: CustomerDocument[]
   invoices: CustomerDocument[]
-  payments: { amount: number; payment_date: string; reference: string }[]
+  payments: { amount: number; payment_date: string; reference: string | null }[]
 }
 
 const PROFILE_KEY = 'bo_customer_profile_v1'
@@ -81,10 +81,13 @@ function progressFor(status: string) {
 export function CustomerAccount({ go }: { go: (tab: string) => void }) {
   const [profile, setProfile] = useState<Profile>(readProfile)
   const [user, setUser] = useState<User | null>(null)
+  const [authReady, setAuthReady] = useState(false)
   const [requests, setRequests] = useState<RequestSummary[]>([])
   const [portal, setPortal] = useState<PortalData>(emptyPortal)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [linkWarning, setLinkWarning] = useState<string | null>(null)
+  const [portalError, setPortalError] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
@@ -97,10 +100,14 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
   useEffect(() => {
     let active = true
     void supabase.auth.getSession().then(({ data }) => {
-      if (active) setUser(data.session?.user ?? null)
+      if (active) {
+        setUser(data.session?.user ?? null)
+        setAuthReady(true)
+      }
     })
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
+      setAuthReady(true)
       setCodeSent(false)
       setCode('')
       setAuthError('')
@@ -112,18 +119,30 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
   }, [])
 
   const loadAccount = useCallback(async () => {
+    if (!authReady) return
     setLoading(true)
     setLoadError(false)
+    setLinkWarning(null)
+    setPortalError(false)
     const stored = getStoredRequest()
     const token = getStoredToken()
 
     if (user) {
+      const linkIssues: string[] = []
+
+      // Existing admin customer records are linked only by the verified email in this session.
+      const claimedCustomers = await supabase.rpc('bo_claim_customer_records')
+      if (claimedCustomers.error) linkIssues.push('saved customer records could not be linked')
+
       // Link only the request whose private token is already stored on this device.
       if (stored && token) {
-        await supabase.rpc('bo_claim_request', { p_request_id: stored.id })
+        const claimedRequest = await supabase.rpc('bo_claim_request', { p_request_id: stored.id })
+        if (claimedRequest.error) linkIssues.push('the request saved on this device could not be linked')
       }
-      // Existing admin customer records are linked only by the verified email in this session.
-      await supabase.rpc('bo_claim_customer_records')
+      if (linkIssues.length) {
+        setLinkWarning(`Some account history could not be linked: ${linkIssues.join('; ')}. Refresh to try again.`)
+      }
+
       const [requestResult, portalResult] = await Promise.all([
         supabase.from('service_requests')
           .select('id, reference, service, status, created_at, location, customer_name, phone')
@@ -132,16 +151,22 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
           .limit(30),
         supabase.rpc('bo_customer_portal_data'),
       ])
-      if (requestResult.error || portalResult.error) {
-        setLoadError(true)
+
+      const rows = requestResult.error ? [] : (requestResult.data ?? []) as RequestSummary[]
+      const data = portalResult.error ? emptyPortal : (portalResult.data ?? emptyPortal) as PortalData
+      if (requestResult.error) setLoadError(true)
+      else setRequests(rows)
+      if (portalResult.error) {
+        setPortal(emptyPortal)
+        setPortalError(true)
       } else {
-        const rows = (requestResult.data ?? []) as RequestSummary[]
-        const data = (portalResult.data ?? emptyPortal) as PortalData
-        setRequests(rows)
         setPortal(data)
-        const firstCustomer = data.customers?.[0]
-        const latestRequest = rows[0]
-        const current = readProfile()
+      }
+
+      const firstCustomer = data.customers?.[0]
+      const latestRequest = rows[0]
+      const current = readProfile()
+      if (firstCustomer || latestRequest) {
         const nextProfile = {
           name: firstCustomer?.full_name || latestRequest?.customer_name || current.name || '',
           phone: firstCustomer?.phone || latestRequest?.phone || current.phone || '',
@@ -171,9 +196,11 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
       setPortal(emptyPortal)
     }
     setLoading(false)
-  }, [user])
+  }, [authReady, user])
 
-  useEffect(() => { void loadAccount() }, [loadAccount])
+  useEffect(() => {
+    if (authReady) void loadAccount()
+  }, [authReady, loadAccount])
 
   async function sendSignInCode() {
     setAuthError('')
@@ -296,6 +323,7 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
 
         <section className="account-panel">
           <div className="account-panel-heading"><div><span className="account-kicker">BOOKING HISTORY</span><h2>Your service requests</h2></div></div>
+          {linkWarning && !loading && <p role="status" className="account-notice">{linkWarning}</p>}
           {loading ? <div className="account-loading"><Spinner size={25} /><span>Loading your account…</span></div> : loadError ? (
             <div className="account-empty"><div className="account-empty-icon">!</div><strong>We couldn’t load your account</strong><p>Check your connection and try again. Your service records have not been changed.</p><ActionButton size="sm" variant="outline" onClick={() => void loadAccount()}>Try again</ActionButton></div>
           ) : requests.length ? (
@@ -325,15 +353,24 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
 
         {user && (
           <>
-            <section className="account-panel">
-              <div className="account-panel-heading"><div><span className="account-kicker">YOUR DOCUMENTS</span><h2>Quotations</h2></div><span className="account-count">{portal.quotations.length}</span></div>
-              {portal.quotations.length ? portal.quotations.map((doc) => <DocumentCard key={doc.id} doc={doc} kind="quotation" />) : <div className="account-document-empty">No quotations have been shared with this account yet.</div>}
-            </section>
-            <section className="account-panel">
-              <div className="account-panel-heading"><div><span className="account-kicker">PAYMENT & BILLING</span><h2>Invoices</h2></div><span className="account-count">{portal.invoices.length}</span></div>
-              {portal.invoices.length ? portal.invoices.map((doc) => <DocumentCard key={doc.id} doc={doc} kind="invoice" />) : <div className="account-document-empty">Invoices will appear here when B.O Electrical issues them to your linked customer record.</div>}
-              {portal.payments.length > 0 && <div className="account-payments"><strong>Recent payments</strong>{portal.payments.map((payment, index) => <div className="account-payment-row" key={`${payment.reference}-${payment.payment_date}-${index}`}><span>{payment.reference} · {formatDate(payment.payment_date)}</span><strong>{formatMoney(payment.amount)}</strong></div>)}</div>}
-            </section>
+            {portalError ? (
+              <section className="account-panel">
+                <div className="account-panel-heading"><div><span className="account-kicker">YOUR DOCUMENTS</span><h2>Quotations & invoices</h2></div></div>
+                <div className="account-empty"><div className="account-empty-icon">!</div><strong>We couldn’t load your documents</strong><p>Your booking history is still available. Check your connection and try again.</p><ActionButton size="sm" variant="outline" onClick={() => void loadAccount()}>Try again</ActionButton></div>
+              </section>
+            ) : (
+              <>
+                <section className="account-panel">
+                  <div className="account-panel-heading"><div><span className="account-kicker">YOUR DOCUMENTS</span><h2>Quotations</h2></div><span className="account-count">{portal.quotations.length}</span></div>
+                  {portal.quotations.length ? portal.quotations.map((doc) => <DocumentCard key={doc.id} doc={doc} kind="quotation" />) : <div className="account-document-empty">No quotations have been shared with this account yet.</div>}
+                </section>
+                <section className="account-panel">
+                  <div className="account-panel-heading"><div><span className="account-kicker">PAYMENT & BILLING</span><h2>Invoices</h2></div><span className="account-count">{portal.invoices.length}</span></div>
+                  {portal.invoices.length ? portal.invoices.map((doc) => <DocumentCard key={doc.id} doc={doc} kind="invoice" />) : <div className="account-document-empty">Invoices will appear here when B.O Electrical issues them to your linked customer record.</div>}
+                  {portal.payments.length > 0 && <div className="account-payments"><strong>Recent payments</strong>{portal.payments.map((payment, index) => <div className="account-payment-row" key={`${payment.reference ?? 'payment'}-${payment.payment_date}-${index}`}><span>{payment.reference ? `${payment.reference} · ` : ''}{formatDate(payment.payment_date)}</span><strong>{formatMoney(payment.amount)}</strong></div>)}</div>}
+                </section>
+              </>
+            )}
           </>
         )}
 

@@ -52,6 +52,20 @@ npm run deploy
 
 Run this from the customer app project folder. Do not place Supabase service-role or secret keys in frontend environment variables. The app uses only the public publishable/anon key.
 
-## Portal data
+## Portal data and database requirements
 
 The portal exposes only customer-facing document fields. Draft quotations and internal business notes are excluded. Customer ownership is enforced in the database; the frontend does not identify customers by phone number alone.
+
+Apply the canonical corrective migration from the `Power-Pilot` repository after the existing Power-Pilot admin and Customer-App integration migrations:
+
+- `Power-Pilot/supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql`
+
+Do not create a second divergent copy of this migration in `Customer-App`. It is idempotent and adds the portal RPCs (`bo_claim_customer_records`, `bo_claim_request`, `bo_customer_portal_data`), the booking ownership trigger, the authenticated owner SELECT policy, the restored location/message grants, and the hardened payment/quotation RPCs. It fails clearly if prerequisite tables or sequences are missing rather than applying partially.
+
+Behavior to expect after it is applied:
+
+- New bookings submitted while signed in are automatically assigned `customer_user_id` and a `customer_email` from the verified Supabase Auth account by a database trigger. Client-supplied ownership fields are ignored; anonymous bookings have those fields cleared.
+- A signed-in customer can link the single existing request whose private access token is already stored on their device. The token is still sent in the `bo_access_token` header and checked by the RPC and RLS.
+- Customer records are linked only by a matching verified email (or by a newly created record from a signed-in booking). Phone matching never grants account portal access.
+- The public booking/tracking/chat screens keep using the anon role plus the per-request token header; signed-in portal views use the authenticated role.
+- The `bo-api` Edge Function accepts CORS only from the configured production Worker origins, Capacitor native origins (`https://app.boelectrical`, `https://localhost`, `capacitor://localhost`) and local Vite development origins. If a custom production domain is added, update `ALLOWED_ORIGINS` in `supabase/functions/bo-api/index.ts` and redeploy the function.

@@ -28,11 +28,21 @@ Both applications use the same Supabase project.
 
 - `src/` — Vite, React and TypeScript customer application.
 - `src/screens/` — home, services, booking, tracking and messaging screens.
-- `supabase/migrations/` — database migrations for customer/admin integration.
-- `supabase/functions/` — Supabase Edge Functions.
+- `supabase/migrations/` - database migrations for customer/admin integration.
+- `supabase/functions/` - Supabase Edge Functions (`bo-api` handles private photo uploads and customer messages).
 - `android/` — Capacitor Android application.
 - `wrangler.jsonc` — Cloudflare Worker deployment configuration.
 - `server/` — legacy Express API; the static Worker deployment does not run it.
+
+### Database migration order
+
+The shared Supabase project is governed by migrations from both repositories:
+
+1. Existing Customer-App integration migrations (`20261205...` in this repository).
+2. Existing Power-Pilot core/admin migrations (`20261204...` through `20261217190000` in `Power-Pilot/supabase/migrations/`).
+3. The canonical corrective migration `Power-Pilot/supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql`.
+
+Apply step 3 only after explicit production approval. It is idempotent and requires the earlier tables and number sequences to exist. See `docs/CUSTOMER_PORTAL_AUTH_SETUP.md` for the portal security model and `bo-api` origin configuration.
 
 ## Environment configuration
 

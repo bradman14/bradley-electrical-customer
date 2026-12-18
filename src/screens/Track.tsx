@@ -20,21 +20,35 @@ type RequestRow = {
 export function Track({ go }: { go: (tab: string) => void }) {
   const stored = getStoredRequest()
   const token = getStoredToken()
+  const requestId = stored?.id ?? null
   const [request, setRequest] = useState<RequestRow | null>(null)
-  const [loading, setLoading] = useState(!!stored && !!token)
-  const [notFound, setNotFound] = useState(!stored || !token)
+  const [loading, setLoading] = useState(Boolean(requestId && token))
+  const [notFound, setNotFound] = useState(!requestId || !token)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    if (!stored || !token) return
+    if (!requestId || !token) {
+      setLoading(false)
+      setNotFound(true)
+      setLoadError(null)
+      return
+    }
     let active = true
+    setLoading(true)
+    setLoadError(null)
+    setNotFound(false)
     ;(async () => {
       const { data, error } = await supabase
         .from('service_requests')
         .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
-        .eq('id', stored.id)
+        .eq('id', requestId)
         .maybeSingle()
       if (!active) return
-      if (error || !data) {
+      if (error) {
+        setLoadError('We could not load this request right now. Check your connection and try again.')
+      } else if (!data) {
+        setRequest(null)
         setNotFound(true)
       } else {
         setRequest(data as RequestRow)
@@ -42,34 +56,46 @@ export function Track({ go }: { go: (tab: string) => void }) {
       setLoading(false)
     })()
     return () => { active = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [requestId, token, reloadKey])
 
   // Refresh request status and assignment periodically. Customer access is
   // token-scoped through PostgREST; polling avoids unauthorised Realtime feeds.
-  const requestId = request?.id
+  const activeRequestId = request?.id
   useEffect(() => {
-    if (!requestId) return
+    if (!activeRequestId) return
     let active = true
     const refresh = async () => {
       if (document.visibilityState !== 'visible') return
       const { data, error } = await supabase
         .from('service_requests')
         .select('id, reference, service, status, electrician_name, created_at, customer_lat:latitude, customer_lng:longitude')
-        .eq('id', requestId)
+        .eq('id', activeRequestId)
         .maybeSingle()
       if (!active || error || !data) return
       setRequest(data as RequestRow)
     }
     const timer = window.setInterval(() => { void refresh() }, 20000)
     return () => { active = false; window.clearInterval(timer) }
-  }, [requestId])
+  }, [activeRequestId])
 
   if (loading) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
         <Spinner size={32} />
       </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <Screen>
+        <div style={{ padding: '60px 24px', textAlign: 'center', animation: 'bo-fade-up 0.35s ease both' }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>⚡</div>
+          <h2 style={{ fontSize: 22, marginBottom: 8 }}>Couldn’t Load Request</h2>
+          <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 24 }}>{loadError}</p>
+          <ActionButton onClick={() => setReloadKey((key) => key + 1)}>Try Again</ActionButton>
+        </div>
+      </Screen>
     )
   }
 
@@ -93,7 +119,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
           </p>
         </div>
         {isCompleted && (
-          <ActionButton variant="ghost" size="sm" onClick={() => { clearStoredRequest(); setRequest(null); setNotFound(true) }}>
+          <ActionButton variant="ghost" size="sm" onClick={() => { clearStoredRequest(); setRequest(null); setNotFound(true); setLoadError(null) }}>
             New Request
           </ActionButton>
         )}

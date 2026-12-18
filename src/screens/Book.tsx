@@ -311,9 +311,9 @@ async function ensureRequestRow(args: {
   const newToken = randomToken(48)
   const reference = `BO-${randomToken(8).toUpperCase()}`
   const previousToken = localStorage.getItem('bo_access_token')
-  const { data: authData } = await supabase.auth.getUser()
-  const customerUser = authData.user
 
+  // Ownership columns are assigned by a database trigger from the authenticated
+  // session (or cleared for anonymous bookings), so they must not be sent here.
   // INSERT ... RETURNING is also checked by the request SELECT policy, so
   // attach the new token for this request and restore the previous one on error.
   localStorage.setItem('bo_access_token', newToken)
@@ -322,8 +322,6 @@ async function ensureRequestRow(args: {
     .insert({
       access_token: newToken,
       reference,
-      customer_user_id: customerUser?.id ?? null,
-      customer_email: customerUser?.email ?? null,
       ...fields,
     })
     .select('id, reference')
