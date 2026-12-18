@@ -4,8 +4,10 @@ import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
 import { Spinner, StatusPill } from '../components/ui'
 import { STATUS_STAGES } from '../lib/services'
+import { normalizeStatus } from '../lib/status'
 import { getStoredRequest, getStoredToken } from '../lib/session'
 import { supabase } from '../lib/supabase'
+import { claimCustomerRequest, fetchCustomerAccount } from '../lib/customer-api'
 
 type Profile = { name: string; phone: string; location: string }
 type RequestSummary = {
@@ -16,7 +18,7 @@ type RequestSummary = {
   created_at: string
   location: string
   customer_name: string
-  phone: string
+  customer_phone: string
 }
 type DocumentItem = { description: string; quantity: number; unit_price: number; line_total: number; item_type: string }
 type CustomerDocument = {
@@ -72,9 +74,10 @@ function formatDate(value?: string | null) {
 }
 
 function progressFor(status: string) {
-  if (status === 'completed') return 100
-  if (status === 'cancelled') return 0
-  const index = STATUS_STAGES.findIndex((stage) => stage.key === status)
+  const normalized = normalizeStatus(status)
+  if (normalized === 'completed') return 100
+  if (normalized === 'cancelled') return 0
+  const index = STATUS_STAGES.findIndex((stage) => stage.key === normalized)
   return index < 0 ? 8 : Math.round(((index + 1) / STATUS_STAGES.length) * 100)
 }
 
@@ -118,84 +121,119 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
     }
   }, [])
 
-  const loadAccount = useCallback(async () => {
-    if (!authReady) return
-    setLoading(true)
-    setLoadError(false)
-    setLinkWarning(null)
-    setPortalError(false)
-    const stored = getStoredRequest()
-    const token = getStoredToken()
+const loadAccount = useCallback(async () => {
+  if (!authReady) return
 
+  setLoading(true)
+  setLoadError(false)
+  setLinkWarning(null)
+  setPortalError(false)
+
+  const stored = getStoredRequest()
+  const token = getStoredToken()
+
+  try {
     if (user) {
-      const linkIssues: string[] = []
-
-      // Existing admin customer records are linked only by the verified email in this session.
-      const claimedCustomers = await supabase.rpc('bo_claim_customer_records')
-      if (claimedCustomers.error) linkIssues.push('saved customer records could not be linked')
-
-      // Link only the request whose private token is already stored on this device.
+      // Link the previously saved booking to the signed-in account.
       if (stored && token) {
-        const claimedRequest = await supabase.rpc('bo_claim_request', { p_request_id: stored.id })
-        if (claimedRequest.error) linkIssues.push('the request saved on this device could not be linked')
-      }
-      if (linkIssues.length) {
-        setLinkWarning(`Some account history could not be linked: ${linkIssues.join('; ')}. Refresh to try again.`)
-      }
-
-      const [requestResult, portalResult] = await Promise.all([
-        supabase.from('service_requests')
-          .select('id, reference, service, status, created_at, location, customer_name, phone')
-          .eq('customer_user_id', user.id)
-          .order('created_at', { ascending: false })
-          .limit(30),
-        supabase.rpc('bo_customer_portal_data'),
-      ])
-
-      const rows = requestResult.error ? [] : (requestResult.data ?? []) as RequestSummary[]
-      const data = portalResult.error ? emptyPortal : (portalResult.data ?? emptyPortal) as PortalData
-      if (requestResult.error) setLoadError(true)
-      else setRequests(rows)
-      if (portalResult.error) {
-        setPortal(emptyPortal)
-        setPortalError(true)
-      } else {
-        setPortal(data)
+        try {
+          await claimCustomerRequest(stored.id, token)
+        } catch {
+          setLinkWarning(
+            'Your previous booking could not be linked automatically. Your other account records are still available.',
+          )
+        }
       }
 
-      const firstCustomer = data.customers?.[0]
+      // Load requests and customer records through the secure API.
+      const account = await fetchCustomerAccount()
+      const rows = account.requests as unknown as RequestSummary[]
+
+      setRequests(rows)
+      setPortal({
+        ...emptyPortal,
+        customers: account.customers,
+      })
+
+      // The current API does not yet return quotations, invoices or payments.
+      setPortalError(true)
+
+      const firstCustomer = account.customers[0]
       const latestRequest = rows[0]
       const current = readProfile()
+
       if (firstCustomer || latestRequest) {
         const nextProfile = {
-          name: firstCustomer?.full_name || latestRequest?.customer_name || current.name || '',
-          phone: firstCustomer?.phone || latestRequest?.phone || current.phone || '',
-          location: firstCustomer?.location || latestRequest?.location || current.location || '',
+          name:
+            firstCustomer?.full_name ||
+            latestRequest?.customer_name ||
+            current.name ||
+            '',
+          phone:
+            firstCustomer?.phone ||
+            latestRequest?.customer_phone ||
+            current.phone ||
+            '',
+          location:
+            firstCustomer?.location ||
+            latestRequest?.location ||
+            current.location ||
+            '',
         }
+
         setProfile(nextProfile)
-        try { localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile)) } catch { /* local profile is optional */ }
+
+        try {
+          localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile))
+        } catch {
+          // Local profile storage is optional.
+        }
       }
     } else if (stored && token) {
+      // Guest users can view a booking using its private access token.
       const { data, error } = await supabase
         .from('service_requests')
-        .select('id, reference, service, status, created_at, location, customer_name, phone')
+        .select(
+          'id, reference, service, status, created_at, location, customer_name, customer_phone',
+        )
         .eq('id', stored.id)
         .maybeSingle()
-      if (error) setLoadError(true)
-      else if (data) {
+
+      if (error) {
+        setLoadError(true)
+      } else if (data) {
         setRequests([data as RequestSummary])
+
         if (!localStorage.getItem(PROFILE_KEY)) {
-          const next = { name: data.customer_name ?? '', phone: data.phone ?? '', location: data.location ?? '' }
+          const next = {
+            name: data.customer_name ?? '',
+            phone: data.customer_phone ?? '',
+            location: data.location ?? '',
+          }
+
           setProfile(next)
-          try { localStorage.setItem(PROFILE_KEY, JSON.stringify(next)) } catch { /* optional */ }
+
+          try {
+            localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
+          } catch {
+            // Local profile storage is optional.
+          }
         }
-      } else setRequests([])
+      } else {
+        setRequests([])
+      }
+
       setPortal(emptyPortal)
     } else {
       setRequests([])
       setPortal(emptyPortal)
     }
+  } catch (error) {
+    console.error('Customer account could not be loaded.', error)
+    setLoadError(true)
+  } finally {
     setLoading(false)
+  }
   }, [authReady, user])
 
   useEffect(() => {
@@ -329,7 +367,7 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
           ) : requests.length ? (
             <div className="account-history-list">
               {requests.map((request) => {
-                const status = request.status
+                const status = normalizeStatus(request.status)
                 const completed = status === 'completed'
                 const cancelled = status === 'cancelled'
                 const progress = progressFor(status)

@@ -3,6 +3,7 @@ import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
 import { PageHeading, SmartImage } from '../components/ui'
 import { SERVICES, type Service } from '../lib/services'
+import { storeSelectedService } from '../lib/session'
 
 const SERVICE_ART: Record<string, { icon: string; label: string }> = {
   'electrical-installation': { icon: '⚡', label: 'Wiring & Installations' },
@@ -140,7 +141,10 @@ function ServiceDetail({ service, onBack, go }: { service: Service; onBack: () =
       <div style={{ padding: '22px 20px', animation: 'bo-fade-up .28s ease both' }}>
         <h1 style={{ fontSize: 23, marginBottom: 9 }}>{service.name}</h1>
         <p style={{ fontSize: 14, color: 'var(--text-body)', lineHeight: 1.5, marginBottom: 20 }}>{service.short}</p>
-        <ActionButton size="lg" full onClick={() => go('book')}>Book This Service</ActionButton>
+        <ActionButton size="lg" full onClick={() => {
+          storeSelectedService(service.name)
+          go('book')
+        }}>Book This Service</ActionButton>
       </div>
     </Screen>
   )

@@ -1,8 +1,9 @@
-import { uploadRequestPhoto } from './customer-api'
+import { uploadRequestPhotos } from './customer-api'
 
 const TOKEN_KEY = 'bo_access_token'
 const REQUEST_KEY = 'bo_request_id'
 const REFERENCE_KEY = 'bo_reference'
+const SELECTED_SERVICE_KEY = 'bo_selected_service'
 
 export type StoredRequest = {
   id: string
@@ -39,21 +40,27 @@ export function clearStoredRequest() {
   localStorage.removeItem(REFERENCE_KEY)
 }
 
-export async function uploadPhotos(requestId: string, token: string, files: File[]): Promise<string[]> {
+export function storeSelectedService(serviceName: string) {
+  localStorage.setItem(SELECTED_SERVICE_KEY, serviceName)
+}
+
+export function getSelectedService(): string | null {
+  return localStorage.getItem(SELECTED_SERVICE_KEY)
+}
+
+export function consumeSelectedService(): string | null {
+  const serviceName = localStorage.getItem(SELECTED_SERVICE_KEY)
+  if (serviceName) localStorage.removeItem(SELECTED_SERVICE_KEY)
+  return serviceName
+}
+
+export async function uploadPhotos(
+  requestId: string,
+  token: string,
+  files: File[],
+  turnstileToken: string,
+): Promise<string[]> {
   if (!token) throw new Error('Your request session has expired. Please submit the request again.')
-  const paths: string[] = []
-  const failures: string[] = []
-  for (const [index, file] of files.entries()) {
-    try {
-      paths.push(await uploadRequestPhoto(requestId, token, file))
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : 'Upload failed.'
-      failures.push(`Photo ${index + 1}: ${reason}`)
-    }
-  }
-  if (failures.length) {
-    const uploaded = paths.length
-    throw new Error(`${uploaded} of ${files.length} photo${files.length === 1 ? '' : 's'} uploaded. ${failures.join(' ')}`)
-  }
-  return paths
+  if (!turnstileToken) throw new Error('Complete the photo security check before uploading.')
+  return uploadRequestPhotos(requestId, token, files, turnstileToken)
 }
