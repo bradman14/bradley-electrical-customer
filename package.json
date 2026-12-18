@@ -12,7 +12,9 @@
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
     "build:android": "npm run build && npx cap sync android",
-    "open:android": "npx cap open android"
+    "open:android": "npx cap open android",
+    "build:staging": "tsc -b && vite build --mode staging",
+    "deploy:staging": "npm run build:staging && wrangler deploy --config wrangler.staging.jsonc"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
