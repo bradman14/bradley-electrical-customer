@@ -25,6 +25,8 @@ jobs:
           deno-version: v2.x
       - name: Check Edge Function types
         run: deno check supabase/functions/bo-api/index.ts
+      - name: Unit tests
+        run: npm test
       - name: Build
         run: npm run build
       - name: Lint
