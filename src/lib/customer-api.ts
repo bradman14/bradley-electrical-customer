@@ -4,10 +4,9 @@ function getClientConfig() {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   if (!supabaseUrl || !anonKey) throw new Error("Supabase configuration missing");
-  return {
-    apiUrl: (import.meta.env.VITE_BO_API_URL as string | undefined)?.replace(/\/$/, "") ?? (() => { throw new Error("Signed customer API proxy configuration missing"); })(),
-    anonKey,
-  };
+  const apiUrl = import.meta.env.VITE_BO_API_URL as string | undefined;
+  if (!apiUrl) throw new Error("Signed customer API proxy configuration missing");
+  return { apiUrl: apiUrl.replace(/\/$/, ""), anonKey };
 }
 
 async function apiRequest(path: string, init: RequestInit) {
