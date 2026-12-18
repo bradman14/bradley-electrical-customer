@@ -1,19 +1,14 @@
 import { supabase } from "./supabase";
 
 function getClientConfig() {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  if (!supabaseUrl || !anonKey) throw new Error("Supabase configuration missing");
-  return {
-    apiUrl: `${supabaseUrl.replace(/\/$/, "")}/functions/v1/bo-api`,
-    anonKey,
-  };
+  const apiUrl = import.meta.env.VITE_BO_API_URL as string | undefined;
+  if (!apiUrl) throw new Error("Customer API configuration missing");
+  return { apiUrl: apiUrl.replace(/\/+$/, "") };
 }
 
 async function apiRequest(path: string, init: RequestInit) {
-  const { apiUrl, anonKey } = getClientConfig();
+  const { apiUrl } = getClientConfig();
   const headers = new Headers(init.headers);
-  headers.set("apikey", anonKey);
   const { data } = await supabase.auth.getSession();
   if (data.session?.access_token) {
     headers.set("Authorization", `Bearer ${data.session.access_token}`);
