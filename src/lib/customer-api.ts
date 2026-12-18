@@ -33,36 +33,6 @@ export type CustomerMessage = {
   created_at: string;
 };
 
-export type SubmitServiceRequestPayload = {
-  access_token: string;
-  reference: string;
-  customer_name: string;
-  customer_phone: string;
-  service: string;
-  property_type: string;
-  location: string;
-  description: string | null;
-  customer_lat: number | null;
-  customer_lng: number | null;
-};
-
-export type SubmittedServiceRequest = {
-  id: string;
-  reference: string;
-};
-
-export async function submitServiceRequest(payload: SubmitServiceRequestPayload): Promise<SubmittedServiceRequest> {
-  const result = await apiRequest("submit-service-request", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (typeof result.id !== "string" || typeof result.reference !== "string") {
-    throw new Error("The service request was not confirmed by the server.");
-  }
-  return { id: result.id, reference: result.reference };
-}
-
 export async function claimCustomerRequest(requestId: string, token: string): Promise<void> {
   await apiRequest("claim-customer-request", {
     method: "POST",
