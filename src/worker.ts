@@ -55,7 +55,7 @@ function json(body: Record<string, unknown>, status: number, headers: Headers): 
 }
 
 async function proxyApi(request: Request, env: Env): Promise<Response> {
-  const headers = corsHeaders(request);
+  const headers = corsHeaders(request, env);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
 
   const url = new URL(request.url);
@@ -90,7 +90,7 @@ async function proxyApi(request: Request, env: Env): Promise<Response> {
   forwardHeaders.set("X-BO-Client-IP", clientIp);
   forwardHeaders.set("X-BO-Proxy-Signature", signature);
 
-  const endpoint = `${env.SUPABASE_URL.replace(/\\/$/, "")}/functions/v1/bo-api/${action}`;
+  const endpoint = `${env.SUPABASE_URL.replace(/\/+$/, "")}/functions/v1/bo-api/${action}`;
   const upstream = await fetch(endpoint, {
     method: "POST",
     headers: forwardHeaders,
@@ -98,7 +98,7 @@ async function proxyApi(request: Request, env: Env): Promise<Response> {
     redirect: "manual",
   });
   const responseHeaders = new Headers(upstream.headers);
-  const cors = corsHeaders(request);
+  const cors = corsHeaders(request, env);
   cors.forEach((value, key) => responseHeaders.set(key, value));
   responseHeaders.set("Cache-Control", "no-store");
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
