@@ -20,7 +20,6 @@ const MAX_PHOTO_BODY_BYTES = MAX_PHOTO_BYTES * 5 + 64 * 1024
 const PHOTO_BUCKET = 'service-photos'
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
 
 type JsonObject = Record<string, unknown>
 
