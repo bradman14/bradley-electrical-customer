@@ -598,37 +598,23 @@ async function handleServiceRequestSubmit(
     email?: string
   } | null = null
 
-  if (
-    body.customer_jwt !== undefined &&
-    body.customer_jwt !== null &&
-    body.customer_jwt !== ''
-  ) {
-    if (
-      typeof body.customer_jwt !== 'string' ||
-      body.customer_jwt.length > 4096
-    ) {
+  // The app sends its active Supabase session as a Bearer token.
+  // Keep the optional body field for older clients, but prefer the header.
+  const customerJwt = bearerToken(req) ?? body.customer_jwt
+  if (customerJwt !== undefined && customerJwt !== null && customerJwt !== '') {
+    if (typeof customerJwt !== 'string' || customerJwt.length > 4096) {
       return json(
         req,
-        {
-          error:
-            'Your customer session could not be verified.',
-        },
+        { error: 'Your customer session could not be verified.' },
         401,
       )
     }
 
-    const { data, error } =
-      await supabase.auth.getUser(
-        body.customer_jwt,
-      )
-
+    const { data, error } = await supabase.auth.getUser(customerJwt)
     if (error || !data.user) {
       return json(
         req,
-        {
-          error:
-            'Your customer session expired. Please sign in again.',
-        },
+        { error: 'Your customer session expired. Please sign in again.' },
         401,
       )
     }
