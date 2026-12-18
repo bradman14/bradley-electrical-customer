@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { verifyProxyRequest } from './_shared/edge-proxy-auth.ts'
 
 const ALLOWED_ORIGINS = new Set([
   'https://bradley-electrical.bradleyodindo.workers.dev',
@@ -19,9 +20,6 @@ const MAX_PHOTO_BODY_BYTES = MAX_PHOTO_BYTES * 5 + 64 * 1024
 const PHOTO_BUCKET = 'service-photos'
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
-const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000
-
-const rateBuckets = new Map<string, { count: number; resetAt: number }>()
 
 type JsonObject = Record<string, unknown>
 
@@ -89,55 +87,55 @@ function isAllowedOrigin(req: Request): boolean {
   return origin === null || ALLOWED_ORIGINS.has(origin)
 }
 
-function rateLimit(
+async function hmacRateLimitHash(secret: string, scope: string, subject: string): Promise<string> {
+  if (secret.length < 32) throw new Error('Rate limiting is not configured')
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(`${scope}\0${subject}`),
+  )
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+async function rateLimit(
   req: Request,
   action: string,
   limit: number,
-): { allowed: boolean; retryAfter: number } {
-  const forwarded = req.headers
-    .get('x-forwarded-for')
-    ?.split(',')[0]
-    ?.trim()
-
-  const client =
-    forwarded ||
-    req.headers.get('x-real-ip') ||
-    'unknown'
-
-  const key = `${action}:${client}`
-  const now = Date.now()
-  const bucket = rateBuckets.get(key)
-
-  if (!bucket || bucket.resetAt <= now) {
-    rateBuckets.set(key, {
-      count: 1,
-      resetAt: now + RATE_LIMIT_WINDOW_MS,
+): Promise<{ allowed: boolean; retryAfter: number; unavailable?: boolean }> {
+  try {
+    const clientIp = req.headers.get('X-BO-Verified-Client-IP')?.trim()
+    const secret = Deno.env.get('RATE_LIMIT_HMAC_SECRET')
+    if (!clientIp || clientIp.length > 64 || clientIp.includes(',') || !secret || secret.length < 32) {
+      throw new Error('Trusted rate-limit context is unavailable')
+    }
+    const scope = action === 'submit-service-request'
+      ? 'booking_ip'
+      : action === 'upload-request-photo'
+        ? 'photo_ip'
+        : action === 'issue-access-token'
+          ? 'access_token_ip'
+          : 'message_ip'
+    const keyHash = await hmacRateLimitHash(secret, scope, clientIp)
+    const { data, error } = await getAdminClient().rpc('bo_consume_edge_rate_limits', {
+      p_checks: [{ scope, key_hash: keyHash, limit_count: limit, window_seconds: 600 }],
     })
-
-    return {
-      allowed: true,
-      retryAfter: Math.ceil(RATE_LIMIT_WINDOW_MS / 1000),
+    if (error || typeof data !== 'object' || data === null) throw new Error('Rate-limit RPC failed')
+    const result = data as { allowed?: unknown; retry_after?: unknown }
+    if (result.allowed === true) return { allowed: true, retryAfter: 600 }
+    if (result.allowed === false && typeof result.retry_after === 'number' && Number.isFinite(result.retry_after)) {
+      return { allowed: false, retryAfter: Math.max(1, Math.ceil(result.retry_after)) }
     }
-  }
-
-  bucket.count += 1
-
-  if (bucket.count > limit) {
-    return {
-      allowed: false,
-      retryAfter: Math.max(
-        1,
-        Math.ceil((bucket.resetAt - now) / 1000),
-      ),
-    }
-  }
-
-  return {
-    allowed: true,
-    retryAfter: Math.max(
-      1,
-      Math.ceil((bucket.resetAt - now) / 1000),
-    ),
+    throw new Error('Rate-limit RPC response was invalid')
+  } catch {
+    console.error('bo-api rate-limit check is unavailable', { action })
+    return { allowed: false, retryAfter: 60, unavailable: true }
   }
 }
 
@@ -600,37 +598,23 @@ async function handleServiceRequestSubmit(
     email?: string
   } | null = null
 
-  if (
-    body.customer_jwt !== undefined &&
-    body.customer_jwt !== null &&
-    body.customer_jwt !== ''
-  ) {
-    if (
-      typeof body.customer_jwt !== 'string' ||
-      body.customer_jwt.length > 4096
-    ) {
+  // The app sends its active Supabase session as a Bearer token.
+  // Keep the optional body field for older clients, but prefer the header.
+  const customerJwt = bearerToken(req) ?? body.customer_jwt
+  if (customerJwt !== undefined && customerJwt !== null && customerJwt !== '') {
+    if (typeof customerJwt !== 'string' || customerJwt.length > 4096) {
       return json(
         req,
-        {
-          error:
-            'Your customer session could not be verified.',
-        },
+        { error: 'Your customer session could not be verified.' },
         401,
       )
     }
 
-    const { data, error } =
-      await supabase.auth.getUser(
-        body.customer_jwt,
-      )
-
+    const { data, error } = await supabase.auth.getUser(customerJwt)
     if (error || !data.user) {
       return json(
         req,
-        {
-          error:
-            'Your customer session expired. Please sign in again.',
-        },
+        { error: 'Your customer session expired. Please sign in again.' },
         401,
       )
     }
@@ -1447,7 +1431,8 @@ async function sha256Hex(
    MAIN API ROUTER
 ========================================= */
 
-Deno.serve(async (req: Request) => {
+Deno.serve(async (incomingReq: Request) => {
+  let req = incomingReq;
   if (!isAllowedOrigin(req)) {
     return json(
       req,
@@ -1482,6 +1467,49 @@ Deno.serve(async (req: Request) => {
       })
     }
 
+    const proxySecret = Deno.env.get('EDGE_PROXY_SIGNING_SECRET')
+    if (!proxySecret || proxySecret.length < 32) {
+      console.error('bo-api proxy signing secret is not configured')
+      return json(req, { error: 'The customer API is temporarily unavailable.' }, 503)
+    }
+    const proxyHeadersPresent = [
+      'X-BO-Proxy-Time',
+      'X-BO-Proxy-Nonce',
+      'X-BO-Client-IP',
+      'X-BO-Proxy-Signature',
+    ].some((name) => req.headers.has(name))
+
+    if (proxyHeadersPresent) {
+      const verified = await verifyProxyRequest(
+        req,
+        action ?? '',
+        proxySecret,
+        async (nonceHash) => {
+          const { data, error } = await getAdminClient().rpc(
+            'bo_consume_edge_proxy_nonce',
+            { p_nonce_hash: nonceHash },
+          )
+          return !error && data === true
+        },
+      )
+      if (!verified) return json(req, { error: 'Request could not be verified.' }, 401)
+      req = verified.request
+    } else {
+      // Temporary bridge for already-installed app versions during release.
+      // Disable this compatibility path after the Worker-backed app is live.
+      const requireSignedProxy = Deno.env.get('REQUIRE_SIGNED_PROXY') !== 'false'
+      if (requireSignedProxy) {
+        return json(req, { error: 'Request could not be verified.' }, 401)
+      }
+      const trustedIp = req.headers.get('CF-Connecting-IP')?.trim()
+      if (!trustedIp || trustedIp.length > 64 || trustedIp.includes(',')) {
+        return json(req, { error: 'Request could not be verified.' }, 401)
+      }
+      const headers = new Headers(req.headers)
+      headers.set('X-BO-Verified-Client-IP', trustedIp)
+      req = new Request(req, { headers })
+    }
+
     if (action === 'issue-access-token') {
       if (req.method !== 'POST') {
         return json(
@@ -1491,11 +1519,15 @@ Deno.serve(async (req: Request) => {
         )
       }
 
-      const limit = rateLimit(
+      const limit = await rateLimit(
         req,
         action,
         10,
       )
+
+      if (limit.unavailable) {
+        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+      }
 
       if (!limit.allowed) {
         const response = json(
@@ -1525,11 +1557,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'customer-messages') {
-      const limit = rateLimit(
+      const limit = await rateLimit(
         req,
         action,
         60,
       )
+
+      if (limit.unavailable) {
+        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+      }
 
       if (!limit.allowed) {
         const response = json(
@@ -1553,11 +1589,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'upload-request-photo') {
-      const limit = rateLimit(
+      const limit = await rateLimit(
         req,
         action,
         10,
       )
+
+      if (limit.unavailable) {
+        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+      }
 
       if (!limit.allowed) {
         const response = json(
@@ -1581,11 +1621,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'submit-service-request') {
-      const limit = rateLimit(
+      const limit = await rateLimit(
         req,
         action,
         20,
       )
+
+      if (limit.unavailable) {
+        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+      }
 
       if (!limit.allowed) {
         const response = json(
@@ -1609,11 +1653,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'claim-customer-request') {
-      const limit = rateLimit(
+      const limit = await rateLimit(
         req,
         action,
         20,
       )
+
+      if (limit.unavailable) {
+        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+      }
 
       if (!limit.allowed) {
         const response = json(
@@ -1637,11 +1685,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === 'customer-account') {
-      const limit = rateLimit(
+      const limit = await rateLimit(
         req,
         action,
         60,
       )
+
+      if (limit.unavailable) {
+        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+      }
 
       if (!limit.allowed) {
         const response = json(
