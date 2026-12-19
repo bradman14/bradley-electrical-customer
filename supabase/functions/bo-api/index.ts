@@ -1,6 +1,19 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2/cors'
-import { verifyProxyRequest } from './_shared/edge-proxy-auth.ts'
+import {
+  inspectProxyHeaders,
+  sanitizeLegacyRequest,
+  verifyProxyRequest,
+} from './_shared/edge-proxy-auth.ts'
+import {
+  ACTION_CONFIG,
+  isCustomerAction,
+  MAX_PHOTO_BYTES,
+  MAX_PHOTO_FILES,
+  readLimitedBody,
+  RequestBodyError,
+  type CustomerAction,
+} from './_shared/request-limits.ts'
 
 const ALLOWED_ORIGINS = new Set([
   'https://bradley-electrical.bradleyodindo.workers.dev',
@@ -14,12 +27,25 @@ const ALLOWED_ORIGINS = new Set([
   'capacitor://localhost',
 ])
 
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 const MAX_MESSAGE_LENGTH = 2000
-const MAX_PHOTO_BODY_BYTES = MAX_PHOTO_BYTES * 5 + 64 * 1024
 const PHOTO_BUCKET = 'service-photos'
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,256}$/
 const REQUEST_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const LEGACY_SHARED_LIMIT_MULTIPLIER = 10
+const RATE_LIMIT_ERROR_MESSAGES: Record<CustomerAction, string> = {
+  'submit-service-request':
+    'Too many service request submissions. Please try again later.',
+  'customer-messages':
+    'Too many message requests. Please try again later.',
+  'upload-request-photo':
+    'Too many photo uploads. Please try again later.',
+  'issue-access-token':
+    'Too many token requests. Please try again later.',
+  'claim-customer-request':
+    'Too many account claim requests. Please try again later.',
+  'customer-account':
+    'Too many account requests. Please try again later.',
+}
 
 type JsonObject = Record<string, unknown>
 
@@ -104,27 +130,26 @@ async function hmacRateLimitHash(secret: string, scope: string, subject: string)
   return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function rateLimit(
-  req: Request,
-  action: string,
-  limit: number,
+async function consumeRateLimit(
+  action: CustomerAction,
+  subject: string,
+  limitOverride?: number,
 ): Promise<{ allowed: boolean; retryAfter: number; unavailable?: boolean }> {
   try {
-    const clientIp = req.headers.get('X-BO-Verified-Client-IP')?.trim()
     const secret = Deno.env.get('RATE_LIMIT_HMAC_SECRET')
-    if (!clientIp || clientIp.length > 64 || clientIp.includes(',') || !secret || secret.length < 32) {
-      throw new Error('Trusted rate-limit context is unavailable')
+    if (!secret || secret.length < 32) {
+      throw new Error('Rate limiting is not configured')
     }
-    const scope = action === 'submit-service-request'
-      ? 'booking_ip'
-      : action === 'upload-request-photo'
-        ? 'photo_ip'
-        : action === 'issue-access-token'
-          ? 'access_token_ip'
-          : 'message_ip'
-    const keyHash = await hmacRateLimitHash(secret, scope, clientIp)
+    const config = ACTION_CONFIG[action]
+    const limit = limitOverride ?? config.limit
+    const keyHash = await hmacRateLimitHash(secret, config.scope, subject)
     const { data, error } = await getAdminClient().rpc('bo_consume_edge_rate_limits', {
-      p_checks: [{ scope, key_hash: keyHash, limit_count: limit, window_seconds: 600 }],
+      p_checks: [{
+        scope: config.scope,
+        key_hash: keyHash,
+        limit_count: limit,
+        window_seconds: 600,
+      }],
     })
     if (error || typeof data !== 'object' || data === null) throw new Error('Rate-limit RPC failed')
     const result = data as { allowed?: unknown; retry_after?: unknown }
@@ -137,6 +162,32 @@ async function rateLimit(
     console.error('bo-api rate-limit check is unavailable', { action })
     return { allowed: false, retryAfter: 60, unavailable: true }
   }
+}
+
+async function enforceRateLimit(
+  req: Request,
+  action: CustomerAction,
+  subject: string,
+  limitOverride?: number,
+): Promise<Response | null> {
+  const limit = await consumeRateLimit(action, subject, limitOverride)
+  if (limit.unavailable) {
+    return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
+  }
+  if (!limit.allowed) {
+    const response = json(
+      req,
+      { error: RATE_LIMIT_ERROR_MESSAGES[action] },
+      429,
+    )
+    response.headers.set('Retry-After', String(limit.retryAfter))
+    return response
+  }
+  return null
+}
+
+type RequestContext = {
+  proxyVerified: boolean
 }
 
 function json(
@@ -316,14 +367,9 @@ async function verifyTurnstile(
     response: token,
   })
 
-  const remoteIp =
-    req.headers.get('CF-Connecting-IP') ??
-    req.headers
-      .get('X-Forwarded-For')
-      ?.split(',')[0]
-      ?.trim()
+  const remoteIp = req.headers.get('X-BO-Verified-Client-IP')?.trim()
 
-  if (remoteIp) {
+  if (remoteIp && remoteIp.length <= 64 && !remoteIp.includes(',')) {
     payload.set('remoteip', remoteIp)
   }
 
@@ -382,6 +428,7 @@ async function verifyTurnstile(
 
 async function handleServiceRequestSubmit(
   req: Request,
+  context: RequestContext,
 ): Promise<Response> {
   if (req.method !== 'POST') {
     return json(
@@ -625,6 +672,15 @@ async function handleServiceRequestSubmit(
     }
   }
 
+  if (!context.proxyVerified && customerUser) {
+    const limited = await enforceRateLimit(
+      req,
+      'submit-service-request',
+      `user:${customerUser.id}`,
+    )
+    if (limited) return limited
+  }
+
   const accessToken = randomToken(48)
   const reference = `BO-${randomToken(8)}`
 
@@ -688,6 +744,7 @@ async function handleServiceRequestSubmit(
 
 async function handleCustomerMessages(
   req: Request,
+  context: RequestContext,
 ): Promise<Response> {
   if (req.method !== 'POST') {
     return json(
@@ -732,6 +789,15 @@ async function handleCustomerMessages(
     credentials.requestId,
     credentials.token,
   )
+
+  if (!context.proxyVerified) {
+    const limited = await enforceRateLimit(
+      req,
+      'customer-messages',
+      `request:${credentials.requestId}:${credentials.token}`,
+    )
+    if (limited) return limited
+  }
 
   if (body.action === 'list') {
     const { data, error } = await supabase
@@ -817,6 +883,7 @@ async function handleCustomerMessages(
 
 async function handlePhotoUpload(
   req: Request,
+  context: RequestContext,
 ): Promise<Response> {
   if (req.method !== 'POST') {
     return json(
@@ -824,30 +891,6 @@ async function handlePhotoUpload(
       { error: 'Method not allowed' },
       405,
     )
-  }
-
-  const contentLengthHeader =
-    req.headers.get('Content-Length')
-
-  if (contentLengthHeader !== null) {
-    const declaredLength = Number(
-      contentLengthHeader,
-    )
-
-    if (
-      !Number.isFinite(declaredLength) ||
-      declaredLength <= 0 ||
-      declaredLength > MAX_PHOTO_BODY_BYTES
-    ) {
-      return json(
-        req,
-        {
-          error:
-            'Photo uploads are too large. Each image must be 5 MB or less.',
-        },
-        413,
-      )
-    }
   }
 
   let form: FormData
@@ -878,7 +921,7 @@ async function handlePhotoUpload(
   if (
     !credentials ||
     photos.length < 1 ||
-    photos.length > 5 ||
+    photos.length > MAX_PHOTO_FILES ||
     photos.some(
       (photo) => !(photo instanceof File),
     )
@@ -919,6 +962,15 @@ async function handlePhotoUpload(
       token,
     )
 
+  if (!context.proxyVerified) {
+    const limited = await enforceRateLimit(
+      req,
+      'upload-request-photo',
+      `request:${requestId}:${token}`,
+    )
+    if (limited) return limited
+  }
+
   const existingPaths = Array.isArray(
     request.photo_paths,
   )
@@ -926,7 +978,7 @@ async function handlePhotoUpload(
     : []
 
   if (
-    existingPaths.length + photoFiles.length > 5
+    existingPaths.length + photoFiles.length > MAX_PHOTO_FILES
   ) {
     return json(
       req,
@@ -1160,6 +1212,7 @@ async function authenticatedUser(req: Request) {
 
 async function handleClaimCustomerRequest(
   req: Request,
+  context: RequestContext,
 ): Promise<Response> {
   if (req.method !== 'POST') {
     return json(
@@ -1180,6 +1233,15 @@ async function handleClaimCustomerRequest(
       },
       401,
     )
+  }
+
+  if (!context.proxyVerified) {
+    const limited = await enforceRateLimit(
+      req,
+      'claim-customer-request',
+      `user:${user.id}`,
+    )
+    if (limited) return limited
   }
 
   const body = await req.json().catch(() => null) as
@@ -1256,6 +1318,7 @@ async function handleClaimCustomerRequest(
 
 async function handleCustomerAccount(
   req: Request,
+  context: RequestContext,
 ): Promise<Response> {
   if (req.method !== 'POST') {
     return json(
@@ -1276,6 +1339,15 @@ async function handleCustomerAccount(
       },
       401,
     )
+  }
+
+  if (!context.proxyVerified) {
+    const limited = await enforceRateLimit(
+      req,
+      'customer-account',
+      `user:${user.id}`,
+    )
+    if (limited) return limited
   }
 
   const supabase = getAdminClient()
@@ -1467,22 +1539,86 @@ Deno.serve(async (incomingReq: Request) => {
       })
     }
 
+    const actionName = action ?? ''
+    const resolvedAction: CustomerAction | null =
+      isCustomerAction(actionName) ? actionName : null
+    if (!resolvedAction) {
+      return json(req, { error: 'Not found' }, 404)
+    }
+
     const proxySecret = Deno.env.get('EDGE_PROXY_SIGNING_SECRET')
     if (!proxySecret || proxySecret.length < 32) {
       console.error('bo-api proxy signing secret is not configured')
       return json(req, { error: 'The customer API is temporarily unavailable.' }, 503)
     }
-    const proxyHeadersPresent = [
-      'X-BO-Proxy-Time',
-      'X-BO-Proxy-Nonce',
-      'X-BO-Client-IP',
-      'X-BO-Proxy-Signature',
-    ].some((name) => req.headers.has(name))
+    const requireSignedProxy = Deno.env.get('REQUIRE_SIGNED_PROXY') !== 'false'
+    const proxyInspection = inspectProxyHeaders(
+      req,
+      Math.floor(Date.now() / 1000),
+    )
 
-    if (proxyHeadersPresent) {
+    if (proxyInspection.kind === 'invalid') {
+      return json(req, { error: 'Request could not be verified.' }, 401)
+    }
+
+    if (proxyInspection.kind === 'none' && requireSignedProxy) {
+      return json(req, { error: 'Request could not be verified.' }, 401)
+    }
+
+    if (proxyInspection.kind === 'none') {
+      // Temporary bridge for already-installed app versions during release.
+      // Never trust client-supplied IP headers on this direct path. Apply a
+      // bounded shared bucket before reading the body, then apply verified
+      // subject buckets where available in the handlers.
+      const config = ACTION_CONFIG[resolvedAction]
+      const limited = await enforceRateLimit(
+        req,
+        resolvedAction,
+        `legacy-fallback:${resolvedAction}`,
+        config.limit * LEGACY_SHARED_LIMIT_MULTIPLIER,
+      )
+      if (limited) return limited
+      console.log('bo-api legacy direct request', {
+        action: resolvedAction,
+      })
+    }
+
+    let bodyBytes: ArrayBuffer
+    try {
+      bodyBytes = await readLimitedBody(
+        req,
+        ACTION_CONFIG[resolvedAction].maxBodyBytes,
+      )
+    } catch (error) {
+      if (error instanceof RequestBodyError && error.code === 'too_large') {
+        return json(
+          req,
+          {
+            error: resolvedAction === 'upload-request-photo'
+              ? 'Photo uploads are too large. Each image must be 5 MB or less.'
+              : 'The request body is too large.',
+          },
+          413,
+        )
+      }
+      return json(req, { error: 'The request body could not be read.' }, 400)
+    }
+
+    const requestHeaders = new Headers(req.headers)
+    requestHeaders.delete('Content-Length')
+    requestHeaders.delete('Transfer-Encoding')
+    const methodAllowsBody = req.method !== 'GET' && req.method !== 'HEAD'
+    req = new Request(req.url, {
+      method: req.method,
+      headers: requestHeaders,
+      ...(methodAllowsBody ? { body: bodyBytes } : {}),
+    })
+
+    let context: RequestContext = { proxyVerified: false }
+    if (proxyInspection.kind === 'valid') {
       const verified = await verifyProxyRequest(
         req,
-        action ?? '',
+        actionName,
         proxySecret,
         async (nonceHash) => {
           const { data, error } = await getAdminClient().rpc(
@@ -1491,23 +1627,22 @@ Deno.serve(async (incomingReq: Request) => {
           )
           return !error && data === true
         },
+        Math.floor(Date.now() / 1000),
+        bodyBytes,
       )
       if (!verified) return json(req, { error: 'Request could not be verified.' }, 401)
       req = verified.request
+      context = { proxyVerified: true }
+      const limited = await enforceRateLimit(
+        req,
+        resolvedAction,
+        `ip:${verified.clientIp}`,
+      )
+      if (limited) return limited
     } else {
       // Temporary bridge for already-installed app versions during release.
       // Disable this compatibility path after the Worker-backed app is live.
-      const requireSignedProxy = Deno.env.get('REQUIRE_SIGNED_PROXY') !== 'false'
-      if (requireSignedProxy) {
-        return json(req, { error: 'Request could not be verified.' }, 401)
-      }
-      const trustedIp = req.headers.get('CF-Connecting-IP')?.trim()
-      if (!trustedIp || trustedIp.length > 64 || trustedIp.includes(',')) {
-        return json(req, { error: 'Request could not be verified.' }, 401)
-      }
-      const headers = new Headers(req.headers)
-      headers.set('X-BO-Verified-Client-IP', trustedIp)
-      req = new Request(req, { headers })
+      req = sanitizeLegacyRequest(req)
     }
 
     if (action === 'issue-access-token') {
@@ -1517,34 +1652,6 @@ Deno.serve(async (incomingReq: Request) => {
           { error: 'Method not allowed' },
           405,
         )
-      }
-
-      const limit = await rateLimit(
-        req,
-        action,
-        10,
-      )
-
-      if (limit.unavailable) {
-        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
-      }
-
-      if (!limit.allowed) {
-        const response = json(
-          req,
-          {
-            error:
-              'Too many token requests. Please try again later.',
-          },
-          429,
-        )
-
-        response.headers.set(
-          'Retry-After',
-          String(limit.retryAfter),
-        )
-
-        return response
       }
 
       const token = randomToken(48)
@@ -1557,163 +1664,23 @@ Deno.serve(async (incomingReq: Request) => {
     }
 
     if (action === 'customer-messages') {
-      const limit = await rateLimit(
-        req,
-        action,
-        60,
-      )
-
-      if (limit.unavailable) {
-        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
-      }
-
-      if (!limit.allowed) {
-        const response = json(
-          req,
-          {
-            error:
-              'Too many message requests. Please try again later.',
-          },
-          429,
-        )
-
-        response.headers.set(
-          'Retry-After',
-          String(limit.retryAfter),
-        )
-
-        return response
-      }
-
-      return await handleCustomerMessages(req)
+      return await handleCustomerMessages(req, context)
     }
 
     if (action === 'upload-request-photo') {
-      const limit = await rateLimit(
-        req,
-        action,
-        10,
-      )
-
-      if (limit.unavailable) {
-        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
-      }
-
-      if (!limit.allowed) {
-        const response = json(
-          req,
-          {
-            error:
-              'Too many photo uploads. Please try again later.',
-          },
-          429,
-        )
-
-        response.headers.set(
-          'Retry-After',
-          String(limit.retryAfter),
-        )
-
-        return response
-      }
-
-      return await handlePhotoUpload(req)
+      return await handlePhotoUpload(req, context)
     }
 
     if (action === 'submit-service-request') {
-      const limit = await rateLimit(
-        req,
-        action,
-        20,
-      )
-
-      if (limit.unavailable) {
-        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
-      }
-
-      if (!limit.allowed) {
-        const response = json(
-          req,
-          {
-            error:
-              'Too many service request submissions. Please try again later.',
-          },
-          429,
-        )
-
-        response.headers.set(
-          'Retry-After',
-          String(limit.retryAfter),
-        )
-
-        return response
-      }
-
-      return await handleServiceRequestSubmit(req)
+      return await handleServiceRequestSubmit(req, context)
     }
 
     if (action === 'claim-customer-request') {
-      const limit = await rateLimit(
-        req,
-        action,
-        20,
-      )
-
-      if (limit.unavailable) {
-        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
-      }
-
-      if (!limit.allowed) {
-        const response = json(
-          req,
-          {
-            error:
-              'Too many account claim requests. Please try again later.',
-          },
-          429,
-        )
-
-        response.headers.set(
-          'Retry-After',
-          String(limit.retryAfter),
-        )
-
-        return response
-      }
-
-      return await handleClaimCustomerRequest(req)
+      return await handleClaimCustomerRequest(req, context)
     }
 
     if (action === 'customer-account') {
-      const limit = await rateLimit(
-        req,
-        action,
-        60,
-      )
-
-      if (limit.unavailable) {
-        return json(req, { error: 'This service is temporarily unavailable. Please try again.' }, 503)
-      }
-
-      if (!limit.allowed) {
-        const response = json(
-          req,
-          {
-            error:
-              'Too many account requests. Please try again later.',
-          },
-          429,
-        )
-
-        response.headers.set(
-          'Retry-After',
-          String(limit.retryAfter),
-        )
-
-        return response
-      }
-
-      return await handleCustomerAccount(req)
+      return await handleCustomerAccount(req, context)
     }
 
     return json(

@@ -1,6 +1,8 @@
 -- Production API prerequisites: replay protection, persistent rate limits,
--- and safe customer photo-path attachment. This migration does not alter data rows.
+-- and safe customer photo-path attachment. This migration does not alter
+-- customer data rows; it may discard obsolete private rate-limit counters.
 create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
 
 create table if not exists private.bo_edge_proxy_nonces (
   nonce_hash bytea primary key,
@@ -19,10 +21,40 @@ create table if not exists private.bo_edge_rate_limits (
   constraint bo_edge_rate_limits_hits_check check (hits > 0),
   constraint bo_edge_rate_limits_key_hash_check check (octet_length(key_hash) = 32),
   constraint bo_edge_rate_limits_scope_check check (
-    scope in ('booking_ip', 'message_ip', 'message_token', 'photo_ip', 'photo_token', 'access_token_ip')
+    scope in (
+      'booking_ip',
+      'photo_ip',
+      'access_token_ip',
+      'message_ip',
+      'customer_claim_ip',
+      'customer_account_ip'
+    )
   )
 );
 create index if not exists bo_edge_rate_limits_expires_at_idx on private.bo_edge_rate_limits (expires_at);
+
+alter table private.bo_edge_rate_limits
+  drop constraint if exists bo_edge_rate_limits_scope_check;
+delete from private.bo_edge_rate_limits
+where scope not in (
+  'booking_ip',
+  'photo_ip',
+  'access_token_ip',
+  'message_ip',
+  'customer_claim_ip',
+  'customer_account_ip'
+);
+alter table private.bo_edge_rate_limits
+  add constraint bo_edge_rate_limits_scope_check check (
+    scope in (
+      'booking_ip',
+      'photo_ip',
+      'access_token_ip',
+      'message_ip',
+      'customer_claim_ip',
+      'customer_account_ip'
+    )
+  );
 
 alter table private.bo_edge_proxy_nonces enable row level security;
 alter table private.bo_edge_rate_limits enable row level security;
@@ -86,7 +118,14 @@ begin
   loop
     if v_check.scope is null or v_check.key_hash is null or v_check.limit_count is null
        or v_check.window_seconds is null
-       or v_check.scope not in ('booking_ip','message_ip','message_token','photo_ip','photo_token','access_token_ip')
+       or v_check.scope not in (
+         'booking_ip',
+         'photo_ip',
+         'access_token_ip',
+         'message_ip',
+         'customer_claim_ip',
+         'customer_account_ip'
+       )
        or v_check.key_hash !~ '^[0-9a-f]{64}$'
        or v_check.limit_count < 1 or v_check.limit_count > 1000
        or v_check.window_seconds < 1 or v_check.window_seconds > 86400 then

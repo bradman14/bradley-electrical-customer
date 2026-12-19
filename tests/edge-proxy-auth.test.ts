@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  inspectProxyHeaders,
   proxyCanonicalMessage,
+  sanitizeLegacyRequest,
   sha256Hex,
   verifyProxyRequest,
 } from '../supabase/functions/bo-api/_shared/edge-proxy-auth.ts'
@@ -33,6 +35,8 @@ async function signedRequest(action: string, bodyText: string, timestamp = Strin
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      Authorization: 'Bearer customer-session',
+      apikey: 'anon-key',
       'X-BO-Proxy-Time': timestamp,
       'X-BO-Proxy-Nonce': nonce,
       'X-BO-Client-IP': clientIp,
@@ -60,6 +64,60 @@ test('verifies a signed request and replaces untrusted IP headers', async () => 
   assert.equal(verified.request.headers.get('CF-Connecting-IP'), clientIp)
   assert.equal(verified.request.headers.get('X-Forwarded-For'), null)
   assert.equal(verified.request.headers.get('X-BO-Proxy-Signature'), null)
+  assert.equal(verified.request.headers.get('Content-Type'), 'application/json')
+  assert.equal(verified.request.headers.get('Authorization'), 'Bearer customer-session')
+  assert.equal(verified.request.headers.get('apikey'), 'anon-key')
+})
+
+test('classifies missing, partial and malformed proxy headers before body handling', () => {
+  const now = Math.floor(Date.now() / 1000)
+  const baseHeaders = {
+    'X-BO-Proxy-Time': String(now),
+    'X-BO-Proxy-Nonce': crypto.randomUUID(),
+    'X-BO-Client-IP': clientIp,
+    'X-BO-Proxy-Signature': 'a'.repeat(64),
+  }
+  const makeRequest = (headers: Record<string, string>) =>
+    new Request('https://api.example.test/functions/v1/bo-api/customer-messages', {
+      method: 'POST',
+      headers,
+      body: '{}',
+    })
+
+  assert.equal(inspectProxyHeaders(makeRequest({}), now).kind, 'none')
+  assert.equal(inspectProxyHeaders(makeRequest(baseHeaders), now).kind, 'valid')
+
+  for (const name of Object.keys(baseHeaders)) {
+    const partial = { ...baseHeaders }
+    delete partial[name as keyof typeof partial]
+    assert.equal(inspectProxyHeaders(makeRequest(partial), now).kind, 'invalid')
+  }
+
+  const malformedCases: Record<string, string>[] = [
+    { 'X-BO-Proxy-Time': '123' },
+    { 'X-BO-Proxy-Time': String(now - 120) },
+    { 'X-BO-Proxy-Nonce': 'not-a-nonce' },
+    { 'X-BO-Client-IP': 'not-an-ip' },
+    { 'X-BO-Client-IP': '203.0.113.14, 198.51.100.1' },
+    { 'X-BO-Client-IP': '999.0.113.14' },
+    { 'X-BO-Proxy-Signature': 'A'.repeat(64) },
+    { 'X-BO-Proxy-Signature': 'abc123' },
+  ]
+  for (const override of malformedCases) {
+    assert.equal(
+      inspectProxyHeaders(makeRequest({ ...baseHeaders, ...override }), now).kind,
+      'invalid',
+      JSON.stringify(override),
+    )
+  }
+
+  assert.equal(
+    inspectProxyHeaders(
+      makeRequest({ ...baseHeaders, 'X-BO-Client-IP': '2001:db8::1' }),
+      now,
+    ).kind,
+    'valid',
+  )
 })
 
 test('rejects a body changed after it was signed', async () => {
@@ -95,4 +153,72 @@ test('rejects timestamps outside the allowed clock window', async () => {
   const request = await signedRequest('customer-messages', '{"action":"list"}', oldTimestamp)
   const verified = await verifyProxyRequest(request, 'customer-messages', secret, async () => true)
   assert.equal(verified, null)
+})
+
+test('rejects malformed proxy headers without reading the request body', async () => {
+  const request = new Request('https://api.example.test/functions/v1/bo-api/customer-messages', {
+    method: 'POST',
+    headers: {
+      'X-BO-Proxy-Time': String(Math.floor(Date.now() / 1000)),
+      'X-BO-Proxy-Nonce': crypto.randomUUID(),
+      'X-BO-Client-IP': clientIp,
+      'X-BO-Proxy-Signature': 'not-a-valid-signature',
+    },
+    body: '{"action":"list"}',
+  })
+  const reader = request.body!.getReader()
+
+  const verified = await verifyProxyRequest(request, 'customer-messages', secret, async () => true)
+  assert.equal(verified, null)
+
+  reader.releaseLock()
+  assert.equal(await request.text(), '{"action":"list"}')
+})
+
+test('verifies pre-read body bytes and preserves the request body', async () => {
+  const request = await signedRequest('customer-messages', '{"action":"list"}')
+  const bodyBytes = await request.clone().arrayBuffer()
+  const verified = await verifyProxyRequest(
+    request,
+    'customer-messages',
+    secret,
+    async () => true,
+    Math.floor(Date.now() / 1000),
+    bodyBytes,
+  )
+
+  assert.ok(verified)
+  assert.equal(await verified.request.text(), '{"action":"list"}')
+})
+
+test('strips untrusted IP and internal headers from legacy requests', async () => {
+  const request = new Request('https://api.example.test/functions/v1/bo-api/customer-messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer legacy-session',
+      apikey: 'legacy-anon-key',
+      'CF-Connecting-IP': '198.51.100.10',
+      'X-Forwarded-For': '198.51.100.11',
+      'X-Real-IP': '198.51.100.12',
+      'X-BO-Verified-Client-IP': '198.51.100.13',
+      'X-BO-Proxy-Time': '123',
+      Forwarded: 'for=198.51.100.14',
+      'True-Client-IP': '198.51.100.15',
+    },
+    body: '{"action":"list"}',
+  })
+
+  const sanitized = sanitizeLegacyRequest(request)
+  assert.equal(sanitized.headers.get('CF-Connecting-IP'), null)
+  assert.equal(sanitized.headers.get('X-Forwarded-For'), null)
+  assert.equal(sanitized.headers.get('X-Real-IP'), null)
+  assert.equal(sanitized.headers.get('Forwarded'), null)
+  assert.equal(sanitized.headers.get('True-Client-IP'), null)
+  assert.equal(sanitized.headers.get('X-BO-Verified-Client-IP'), null)
+  assert.equal(sanitized.headers.get('X-BO-Proxy-Time'), null)
+  assert.equal(sanitized.headers.get('Content-Type'), 'application/json')
+  assert.equal(sanitized.headers.get('Authorization'), 'Bearer legacy-session')
+  assert.equal(sanitized.headers.get('apikey'), 'legacy-anon-key')
+  assert.equal(await sanitized.text(), '{"action":"list"}')
 })

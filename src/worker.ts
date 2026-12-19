@@ -1,3 +1,11 @@
+import {
+  ACTION_CONFIG,
+  isCustomerAction,
+  readLimitedBody,
+  RequestBodyError,
+  type CustomerAction,
+} from "../supabase/functions/bo-api/_shared/request-limits.ts";
+
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   SUPABASE_URL: string;
@@ -5,15 +13,6 @@ interface Env {
   EDGE_PROXY_SIGNING_SECRET: string;
   ALLOWED_ORIGINS: string;
 }
-
-const ALLOWED_ACTIONS = new Set([
-  "submit-service-request",
-  "customer-messages",
-  "upload-request-photo",
-  "issue-access-token",
-  "claim-customer-request",
-  "customer-account",
-]);
 
 function allowedOrigins(env: Env): Set<string> {
   return new Set((env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean));
@@ -60,6 +59,22 @@ function json(body: Record<string, unknown>, status: number, headers: Headers): 
   return new Response(JSON.stringify(body), { status, headers });
 }
 
+function bodyErrorResponse(error: unknown, action: CustomerAction, headers: Headers): Response {
+  if (error instanceof RequestBodyError && error.code === "too_large") {
+    return json(
+      {
+        error:
+          action === "upload-request-photo"
+            ? "Photo uploads are too large. Each image must be 5 MB or less."
+            : "The request body is too large.",
+      },
+      413,
+      headers,
+    );
+  }
+  return json({ error: "The request body could not be read." }, 400, headers);
+}
+
 async function proxyApi(request: Request, env: Env): Promise<Response> {
   const headers = corsHeaders(request, env);
   const origin = request.headers.get("Origin");
@@ -68,23 +83,29 @@ async function proxyApi(request: Request, env: Env): Promise<Response> {
 
   const url = new URL(request.url);
   const action = url.pathname.slice("/api/".length);
-  if (request.method !== "POST" || !ALLOWED_ACTIONS.has(action) || action.includes("/")) {
+  if (request.method !== "POST" || !isCustomerAction(action)) {
     return json({ error: "Not found" }, 404, headers);
   }
-  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || !env.EDGE_PROXY_SIGNING_SECRET) {
+  const config = ACTION_CONFIG[action];
+  if (
+    !env.SUPABASE_URL ||
+    !env.SUPABASE_ANON_KEY ||
+    !env.EDGE_PROXY_SIGNING_SECRET ||
+    env.EDGE_PROXY_SIGNING_SECRET.length < 32
+  ) {
     return json({ error: "The customer API is not configured." }, 503, headers);
   }
 
-  const clientIp = request.headers.get("CF-Connecting-IP") ?? "";
+  const clientIp = (request.headers.get("CF-Connecting-IP") ?? "").trim();
   if (!clientIp || clientIp.length > 64 || clientIp.includes(",")) {
     return json({ error: "Request could not be verified." }, 400, headers);
   }
 
   let body: ArrayBuffer;
   try {
-    body = await request.arrayBuffer();
-  } catch {
-    return json({ error: "The request body could not be read." }, 400, headers);
+    body = await readLimitedBody(request, config.maxBodyBytes);
+  } catch (error) {
+    return bodyErrorResponse(error, action, headers);
   }
 
   const timestamp = String(Math.floor(Date.now() / 1000));
