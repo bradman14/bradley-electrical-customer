@@ -90,6 +90,7 @@ begin
   );
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000001'::uuid,
       '81000000-0000-4000-8000-000000000001'::uuid, 100,
       current_date, 'mpesa', 'X', null
     )$q$,
@@ -250,6 +251,7 @@ begin
   -- Payment recording: partial, overpayment guard, completion and edge cases.
   select * into v_payment
   from public.bo_record_service_request_payment(
+    '93000000-0000-4000-8000-000000000002'::uuid,
     '81000000-0000-4000-8000-000000000001'::uuid,
     400, '2026-02-10', 'mpesa', 'MPESA-777', 'deposit'
   );
@@ -270,6 +272,7 @@ begin
 
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000003'::uuid,
       '81000000-0000-4000-8000-000000000001'::uuid, 700,
       '2026-02-11', 'mpesa', 'MPESA-OVER', null
     )$q$,
@@ -282,6 +285,7 @@ begin
 
   select * into v_payment
   from public.bo_record_service_request_payment(
+    '93000000-0000-4000-8000-000000000004'::uuid,
     '81000000-0000-4000-8000-000000000001'::uuid,
     600, '2026-02-12', 'bank_transfer', 'BANK-1', 'balance'
   );
@@ -299,6 +303,7 @@ begin
 
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000005'::uuid,
       '81000000-0000-4000-8000-000000000001'::uuid, 1,
       '2026-02-13', 'mpesa', 'X', null
     )$q$,
@@ -307,6 +312,7 @@ begin
   );
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000006'::uuid,
       '81000000-0000-4000-8000-000000000002'::uuid, 100,
       '2026-02-13', 'mpesa', 'X', null
     )$q$,
@@ -315,6 +321,7 @@ begin
   );
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000007'::uuid,
       '81000000-0000-4000-8000-000000000003'::uuid, 100,
       '2026-02-13', 'mpesa', 'X', null
     )$q$,
@@ -323,18 +330,20 @@ begin
   );
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000008'::uuid,
       '81000000-0000-4000-8000-000000000003'::uuid, 100,
       '2026-02-13', 'crypto', 'X', null
     )$q$,
-    'P0001',
+    '22023',
     'unsupported payment method must be rejected'
   );
   perform public._test_error_code(
     $q$select * from public.bo_record_service_request_payment(
+      '93000000-0000-4000-8000-000000000009'::uuid,
       '81000000-0000-4000-8000-000000000003'::uuid, 0,
       '2026-02-13', 'mpesa', 'X', null
     )$q$,
-    'P0001',
+    '22023',
     'non-positive payment amount must be rejected'
   );
 

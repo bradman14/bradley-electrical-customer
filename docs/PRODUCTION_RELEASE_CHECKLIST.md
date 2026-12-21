@@ -9,7 +9,7 @@ approved and the blockers in Section 8 are resolved. No production secrets,
 migrations, Edge Functions, or Worker deployments have been changed by this
 preparation work.
 
-See `docs/MIGRATION_RECONCILIATION.md` for the full 28-migration inventory,
+See `docs/MIGRATION_RECONCILIATION.md` for the full 29-standard-migration inventory,
 dependency-ordered plan, read-only findings for remote migration
 `20261218184425` (identified as `revoke_elevated_public_table_privileges`), and
 read-only SQL verification queries.
@@ -116,21 +116,26 @@ secret in any `VITE_` variable, browser code, or committed `.env` file.
    account for it in the approved plan. Do not assume it equals Power-Pilot
    `20261218090000`. See `docs/MIGRATION_RECONCILIATION.md` Section 3 and
    Section 5.
-2. Verify the effective production catalog (functions, grants, policies,
-   triggers, indexes, columns) with read-only SQL. Migration history is not
-   schema proof. Also check historical data exceptions: duplicate non-null
+2. Use the current read-only snapshot in
+   `docs/MIGRATION_RECONCILIATION.md` Section 3. It confirms production is
+   missing `service_requests.customer_id`, `jobs.quotation_id`, the atomic Edge
+   claim RPC and all document-pricing effects; the existing portal RPCs are
+   `SECURITY INVOKER`, not the required `SECURITY DEFINER`. Existing direct-write
+   policies/grants also need reconciliation. Recheck the full catalog before
+   release and check historical data exceptions: duplicate non-null
    `invoices.quotation_id`/`jobs.quotation_id` values, mismatched
    quotation/customer/job links, historical `converted` quotations, and existing
    document totals.
 3. Confirm an approved staging rehearsal target and backup/restore evidence.
    Existing staging `lmvxwdienyzdkrghoumd` is schema-divergent: migration
-   `20261211080022` expects `payment_history.operation_id` plus a pending ledger
-   row while Power-Pilot `20261218090000` inserts without `operation_id`; staging
+   `20261211080022` adds `payment_history.operation_id` while Power-Pilot
+   `20261218090000` inserts without `operation_id`; staging
    lacks `service_requests.customer_id`, `jobs.quotation_id`,
    `customers.auth_user_id`, portal/claim/ownership functions, and still has
-   legacy direct-write token policies. Staging lists no physical backups, has
-   PITR disabled, and `supabase db dump` is unavailable because Docker/Podman is
-   missing. Do not use blind `supabase db push`.
+   legacy token-authorized request INSERT/DELETE policies. Current project
+   metadata did not return backup/PITR status; earlier inspection reported no
+   physical backups listed and PITR disabled. Confirm current backup/restore
+   evidence with the owner. Do not use blind `supabase db push`.
 4. Obtain explicit approval for the production migration plan and database
    backup/snapshot. Do not repair migration history, mark migrations applied, or
    run `supabase db push` against the shared production project without an
@@ -188,10 +193,19 @@ Critical ordering constraints:
   `public`/`anon`). Deploy the updated Power-Pilot client after this migration;
   older clients remain compatible through the legacy `bo_save_document` RPC.
 
+- Power-Pilot `20261221150000` is the payment bridge: it keeps the six-argument
+  RPC as an authenticated wrapper into the ledger-backed seven-argument RPC.
+  Apply the bridge, deploy the updated Power-Pilot client, and verify seven-
+  argument usage plus absence of legacy calls for the approved observation
+  window. Only after approval, promote
+  `../bo-power-pilot/supabase/release-gated/retire_legacy_payment_rpc.draft.sql`
+  into a newly timestamped standard migration. The draft is outside the
+  standard migration directory and standard commands cannot discover it.
+
 Never replay the early local-only Customer-App bootstrap migrations
 (`20261205082125`, `20261205082804`, `20261205082815`) against production; they
 could recreate broad grants and conflict with later hardening. The full
-dependency-ordered 28-migration sequence for fresh/rehearsal environments is in
+dependency-ordered 29-standard-migration sequence for fresh/rehearsal environments is in
 `docs/MIGRATION_RECONCILIATION.md` Section 4.1.
 
 ### 2.3 Post-migration database verification
@@ -444,55 +458,56 @@ Before switching to strict mode:
 
 Local validation completed (no remote writes, no production secrets changed):
 
-- Customer-App `npm test`: 69 passing, 0 failing.
+- Customer-App `npm test`: 72 passing, 0 failing.
 - Customer-App `npm run lint`: passes with 0 errors and 6 pre-existing React
   warnings.
 - Customer-App `npm run build`: succeeds (TypeScript build + Vite PWA build).
 - `npx --yes deno check supabase/functions/bo-api/index.ts`: passes.
 - `node --check scripts/local-db-harness.mjs`: passes.
-- Fresh isolated PostgreSQL 19 rehearsal on temporary port `55433`, database
-  `bo_local_verify_2112` (temporary cluster stopped and removed afterward;
-  existing `bo_local_harness` on port `55432` not reset or modified):
-  - All 28 migrations applied in dependency order.
+- Fresh disposable database `bo_payment_operation_20261221` on isolated local
+  PostgreSQL 19 at port `55434` (server stopped afterward; existing
+  `bo_local_harness` on port `55432` not reset or modified):
+  - All 29 standard migrations applied in dependency order, plus the retirement
+    draft loaded separately after legacy-wrapper testing.
   - All 8 Customer-App SQL suites passed: `00-helpers.sql`,
     `01-catalog-postflight.sql`, `02-rls-direct-write.sql`,
     `03-ownership-trigger.sql`, `04-claim-and-portal.sql`,
     `05-admin-operations.sql`, `06-edge-primitives.sql`, and
     `07-business-structure.sql`.
-  - All 3 real concurrency checks passed (atomic claim serialization, no
-    payment overpayment, five-photo cap under concurrent append).
-  - All 4 Power-Pilot SQL suites passed: `document-priced-workflow.sql`,
+  - All 4 real concurrency checks passed (atomic claim serialization, no
+    payment overpayment, same-operation retry serialization, five-photo cap
+    under concurrent append).
+  - All 7 Power-Pilot SQL suites passed: `document-priced-workflow.sql`,
     `document-workflow.sql`, `document-integrity.sql`, and
-    `quotation-lifecycle.sql`.
-  - Idempotent reapplication of the three new Power-Pilot migrations passed.
-- Power-Pilot `npm test`: 10/10 passing; `npm run typecheck` passes;
+    `quotation-lifecycle.sql`, `payment-legacy-compatibility.sql`,
+    `payment-operation-idempotency.sql`, and `payment-retirement.sql`.
+  - Bridge migration reapply and legacy wrapper coverage before gated retirement
+    passed.
+- Power-Pilot `npm test`: 19/19 passing; `npm run typecheck` passes;
   `npm run lint` passes with 0 errors and 2 existing warnings; `npm run build`
   passes.
-- Power-Pilot implementation changes remain local/uncommitted; existing backup
-  files are unchanged.
+- Power-Pilot checkpoint is committed locally and has not been pushed; excluded
+  Customer-App temporary metadata and source backups remain uncommitted.
 
 ### Verified on staging
 
 - No staging migration, deployment, or hosted runtime test was performed.
-- Read-only inspection found staging `lmvxwdienyzdkrghoumd` is schema-divergent
-  and not an approved rehearsal target (Section 2.1): conflict between staging
-  `20261211080022` (`payment_history.operation_id` plus pending ledger row) and
-  Power-Pilot `20261218090000`; missing `service_requests.customer_id`,
-  `jobs.quotation_id`, `customers.auth_user_id`, portal/claim/ownership
-  functions; legacy direct-write token policies remain; no physical backups
-  listed; PITR disabled; `supabase db dump` unavailable because Docker/Podman
-  is missing.
+- Current read-only inspection confirms staging `lmvxwdienyzdkrghoumd` is
+  schema-divergent and not an approved rehearsal target (Section 2.1). Detailed
+  current catalog findings are recorded in
+  `docs/MIGRATION_RECONCILIATION.md` Section 3. Backup/PITR status was not
+  returned by project metadata and needs owner confirmation.
 
 ### Verified on production
 
-- Read-only inspection only: remote migration `20261218184425` identified as
-  `20261218184425_revoke_elevated_public_table_privileges.sql` (revokes
-  `TRUNCATE`, `REFERENCES`, `TRIGGER`, and `MAINTAIN` on all `public` tables from
-  `anon` and `authenticated`); earlier migration-history checks recorded the
-  remote-only entries listed in `docs/MIGRATION_RECONCILIATION.md` Section 3.
+- Current read-only migration/catalog inspection confirms missing production
+  prerequisites, existing portal RPC security mode, direct-write policy/grant
+  surfaces, and the invoice-link preflight counts that were possible with the
+  current schema. Full policy/grant/function/trigger and historical-data
+  verification remains pending; see `docs/MIGRATION_RECONCILIATION.md` Section 3.
 - No production DDL, migration, Edge Function, Worker, secret, or setting was
-  changed. Production effective catalog equivalence, historical data checks,
-  backup/restore evidence, and hosted runtime behavior remain unverified.
+  changed. Backup/restore evidence, Cloudflare Worker source equivalence, and
+  hosted runtime behavior remain unverified.
 
 ### Not yet verified
 

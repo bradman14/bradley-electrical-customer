@@ -93,7 +93,7 @@ Power-Pilot migrations `20261221120000_invoice_quotation_integrity.sql`,
 
 ## Local verification
 
-The fresh isolated local rehearsal applied all 28 migrations in dependency order
+The fresh isolated local rehearsal applied all 29 standard migrations in dependency order
 and passed:
 
 - Power-Pilot SQL suites in `tests/`:
@@ -109,10 +109,11 @@ and passed:
   - `quotation-lifecycle.sql` - approved lifecycle preservation, invoice/job
     link order, duplicate rejection, legacy `sent` conversion compatibility and
     historical converted quotation immutability.
-- Customer-App SQL suites `00` through `07` and all 3 concurrency checks.
-- Power-Pilot JS tests 10/10, typecheck, lint (0 errors, 2 existing warnings),
+- Customer-App SQL suites `00` through `07` and all 4 concurrency checks.
+- Power-Pilot JS tests 19/19, typecheck, lint (0 errors, 2 existing warnings),
   and production build.
-- Idempotent reapplication of the three new Power-Pilot migrations.
+- Idempotent payment bridge reapplication, legacy six-argument wrapper coverage,
+  and separate loading/reapplication of the release-gated retirement draft.
 
 These tests run against isolated PostgreSQL with Supabase-compatible stubs and
 roll back their fixtures. They do not establish hosted Supabase Auth/PostgREST/

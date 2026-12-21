@@ -484,13 +484,32 @@ insert into public.document_items (
   ('invoice', '91000000-0000-4000-8000-000000000001', 'material', 'Wiring', 2, 500, 1000, 0),
   ('invoice', '91000000-0000-4000-8000-000000000002', 'labour', 'B work', 1, 500, 500, 0);
 
-insert into public.payment_history (
-  id, service_request_id, amount, payment_date, notes, created_at
-) values
-  ('92000000-0000-4000-8000-000000000001', 'a1000000-0000-4000-8000-000000000001',
-   400, '2026-02-06', 'Method: mpesa | Reference: MPESA-A-123 | Deposit', '2026-02-06T10:00:00Z'),
-  ('92000000-0000-4000-8000-000000000002', 'b1000000-0000-4000-8000-000000000001',
-   500, '2026-02-07', 'Method: cash | Reference: CASH-B-999', '2026-02-07T10:00:00Z');
+set local request.jwt.claims = '{"role":"service_role"}';
+set local role service_role;
+update public.service_requests
+set job_price = case id
+  when 'a1000000-0000-4000-8000-000000000001'::uuid then 1000
+  when 'b1000000-0000-4000-8000-000000000001'::uuid then 1000
+  else job_price
+end
+where id in (
+  'a1000000-0000-4000-8000-000000000001'::uuid,
+  'b1000000-0000-4000-8000-000000000001'::uuid
+);
+
+set local request.jwt.claims = '{"sub":"add2067b-4a86-4ec6-a47f-57dda2bfe194","role":"authenticated"}';
+set local role authenticated;
+select public.bo_record_service_request_payment(
+  '92000000-0000-4000-8000-000000000001'::uuid,
+  'a1000000-0000-4000-8000-000000000001'::uuid,
+  400, '2026-02-06', 'mpesa', 'MPESA-A-123', 'Deposit'
+);
+select public.bo_record_service_request_payment(
+  '92000000-0000-4000-8000-000000000002'::uuid,
+  'b1000000-0000-4000-8000-000000000001'::uuid,
+  500, '2026-02-07', 'cash', 'CASH-B-999', null
+);
+reset role;
 
 set local request.headers = '{}';
 set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';

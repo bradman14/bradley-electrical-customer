@@ -1,8 +1,8 @@
 # Local quotation lifecycle setup
 
 The fresh local rehearsal used an isolated PostgreSQL 19 cluster on
-`127.0.0.1:55433`, database `bo_local_verify_2112`. That cluster was temporary
-and was stopped and removed after verification. The existing
+`127.0.0.1:55434`, database `bo_payment_operation_20261221`. The local server
+was stopped after verification. The existing
 `bo_local_harness` database on `127.0.0.1:55432` was not reset or modified. The
 harness is built by applying SQL directly and has no
 `supabase_migrations.schema_migrations` table. Do not replay the entire migration
@@ -11,7 +11,7 @@ directory against an existing harness.
 ## Procedure
 
 Use PostgreSQL 19 `psql` with
-`-X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55433 -U postgres -d bo_local_verify_2112`
+`-X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 55434 -U postgres -d bo_payment_operation_20261221`
 (or the equivalent configured isolated target). Confirm `current_database()`,
 `inet_server_addr()` and `inet_server_port()` first. Confirm the objects below
 are absent and that non-null invoice/job quotation IDs have no duplicates before
@@ -99,13 +99,16 @@ hosted credentials or override identity checks.
 
 ## Current local state
 
-The three migrations above were applied in dependency order in the fresh
-isolated 28-migration rehearsal (`bo_local_verify_2112`, port `55433`). All
-Customer-App SQL suites `00`-`07`, all 3 concurrency checks, all 4 Power-Pilot
-SQL suites (`document-priced-workflow.sql`, `document-workflow.sql`,
-`document-integrity.sql`, `quotation-lifecycle.sql`), and idempotent reapply of
-the three new Power-Pilot migrations passed. The temporary cluster was stopped
-and removed. The existing `bo_local_harness` on port `55432` was not reset or
+The migrations above were applied in dependency order in the fresh isolated
+29-standard-migration rehearsal plus the separately loaded retirement draft
+(`bo_payment_operation_20261221`, port `55434`). All Customer-App SQL suites
+`00`-`07`, all 4 concurrency checks, all 7 Power-Pilot SQL suites
+(`document-priced-workflow.sql`,
+`document-workflow.sql`, `document-integrity.sql`, `quotation-lifecycle.sql`,
+`payment-legacy-compatibility.sql`, `payment-operation-idempotency.sql`,
+`payment-retirement.sql`),
+idempotent bridge reapply, and staged legacy RPC retirement passed. The
+local server was stopped. The existing `bo_local_harness` on port `55432` was not reset or
 modified; do not assume these migrations were applied there.
 
 The approved lifecycle behavior is:

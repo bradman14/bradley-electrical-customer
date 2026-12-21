@@ -275,8 +275,16 @@ const stageMigrations = {
     { repo: 'power-pilot', file: '20261221120000_invoice_quotation_integrity.sql' },
     { repo: 'power-pilot', file: '20261221130000_quotation_downstream_lifecycle.sql' },
     { repo: 'power-pilot', file: '20261221140000_document_pricing_history.sql' },
+    { repo: 'power-pilot', file: '20261221150000_payment_operation_idempotency.sql' },
   ],
 }
+
+const gatedPaymentRetirementPath = path.join(
+  powerPilotDir,
+  'supabase',
+  'release-gated',
+  'retire_legacy_payment_rpc.draft.sql',
+)
 
 const migrations = [
   ...coreMigrations,
@@ -347,6 +355,31 @@ function applyMigrations(list) {
       `migration ${entry.repo}/${entry.file}`,
     )
     console.log(`  applied ${entry.repo}/${entry.file} (${Date.now() - started}ms)`)
+
+    if (entry.file === '20261221150000_payment_operation_idempotency.sql') {
+      mustRunPsql(
+        harnessDb,
+        ['-f', filePath],
+        undefined,
+        'idempotent payment compatibility migration reapply',
+      )
+      const compatibilityTest = path.join(
+        powerPilotDir,
+        'tests',
+        'payment-legacy-compatibility.sql',
+      )
+      if (!existsSync(compatibilityTest)) {
+        throw new Error(`Power-Pilot legacy compatibility SQL test not found: ${compatibilityTest}`)
+      }
+      mustRunPsql(
+        harnessDb,
+        ['-f', compatibilityTest],
+        undefined,
+        'legacy payment RPC bridge test',
+      )
+      console.log('  bridge reapply and legacy payment RPC compatibility test passed')
+    }
+
   }
 }
 
@@ -393,6 +426,7 @@ async function runConcurrencyTests() {
     request: 'c7000000-0000-4000-8000-000000000001',
     token: 'c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7',
     paymentRequest: 'c7000000-0000-4000-8000-000000000002',
+    duplicatePaymentRequest: 'c7000000-0000-4000-8000-000000000004',
     photoRequest: 'c7000000-0000-4000-8000-000000000003',
     photoToken: 'd7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7',
     userA: '11111111-1111-4111-8111-111111111111',
@@ -402,10 +436,11 @@ async function runConcurrencyTests() {
   const claimSql = (userId) => `set local role service_role;
 set local request.jwt.claims = '{"role":"service_role"}';
 select public.bo_edge_claim_customer_request('${ids.request}'::uuid, '${ids.token}', '${userId}'::uuid);`
-  const paymentSql = (reference) => `set local role authenticated;
+  const paymentSql = (operationId, requestId, amount, reference) => `set local role authenticated;
 set local request.jwt.claims = '{"sub":"${ids.admin}","role":"authenticated"}';
-select amount from public.bo_record_service_request_payment(
-  '${ids.paymentRequest}'::uuid, 600, '2026-03-01', 'mpesa', '${reference}', null
+select id from public.bo_record_service_request_payment(
+  '${operationId}'::uuid, '${requestId}'::uuid,
+  ${amount}, '2026-03-01', 'mpesa', '${reference}', null
 );`
   const photoSql = (path) => `set local role service_role;
 set local request.jwt.claims = '{"role":"service_role"}';
@@ -430,6 +465,8 @@ insert into public.service_requests (
    '${ids.token}', 'received', null, 0, null),
   ('${ids.paymentRequest}', 'Payment Race', '254770000002', 'Electrical Repairs', 'House', 'Nairobi',
    'e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7e7', 'assigned', 1000, 0, null),
+  ('${ids.duplicatePaymentRequest}', 'Payment Retry Race', '254770000004', 'Electrical Repairs', 'House', 'Nairobi',
+   'e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8e8', 'assigned', 1000, 0, null),
   ('${ids.photoRequest}', 'Photo Race', '254770000003', 'Electrical Repairs', 'House', 'Nairobi',
    '${ids.photoToken}', 'received', null, 0,
    array[
@@ -482,17 +519,20 @@ commit;`,
   {
     const first = spawnPsql(
       harnessDb,
-      `begin;\n${paymentSql('RACE-1')}\nselect pg_sleep(1.5);\ncommit;`,
+      `begin;\n${paymentSql('e7000000-0000-4000-8000-000000000001', ids.paymentRequest, 600, 'RACE-1')}\nselect pg_sleep(1.5);\ncommit;`,
     )
     await sleep(300)
-    const second = spawnPsql(harnessDb, `begin;\n${paymentSql('RACE-2')}\ncommit;`)
+    const second = spawnPsql(
+      harnessDb,
+      `begin;\n${paymentSql('e7000000-0000-4000-8000-000000000002', ids.paymentRequest, 600, 'RACE-2')}\ncommit;`,
+    )
     const [firstResult, secondResult] = await Promise.all([first, second])
     if (firstResult.status !== 0) {
       throw new Error(`payment race winner failed:\n${firstResult.stderr}`)
     }
     if (
       secondResult.status === 0
-      || !/Payment exceeds the outstanding balance/i.test(secondResult.stderr)
+      || !/Payment (?:exceeds|cannot exceed) the outstanding balance/i.test(secondResult.stderr)
     ) {
       throw new Error(
         `payment race loser must be rejected for overpayment:\n${secondResult.stderr}`,
@@ -516,7 +556,37 @@ commit;`,
     console.log('  concurrency: payment recording serialized (no overpayment)')
   }
 
-  // 3. Simultaneous photo appends must respect the five-photo cap.
+  // 3. Simultaneous retries with the same operation ID must return one row.
+  {
+    const operationId = 'e7000000-0000-4000-8000-000000000003'
+    const first = spawnPsql(
+      harnessDb,
+      `begin;\n${paymentSql(operationId, ids.duplicatePaymentRequest, 250, 'RETRY-RACE')}\nselect pg_sleep(1.5);\ncommit;`,
+    )
+    await sleep(300)
+    const second = spawnPsql(
+      harnessDb,
+      `begin;\n${paymentSql(operationId, ids.duplicatePaymentRequest, 250, 'RETRY-RACE')}\ncommit;`,
+    )
+    const [firstResult, secondResult] = await Promise.all([first, second])
+    if (firstResult.status !== 0 || secondResult.status !== 0) {
+      throw new Error(`same-operation retry race failed:\n${firstResult.stderr}\n${secondResult.stderr}`)
+    }
+    const firstId = firstResult.stdout.match(/[0-9a-f]{8}-[0-9a-f-]{27}/i)?.[0]
+    const secondId = secondResult.stdout.match(/[0-9a-f]{8}-[0-9a-f-]{27}/i)?.[0]
+    const state = mustRunPsql(
+      harnessDb,
+      ['-Atc', `select pg_catalog.trim_scale(amount_paid)::text || '|' || (select count(*) from public.payment_history where operation_id = '${operationId}') || '|' || (select state from public.bo_payment_operation_ledger where operation_id = '${operationId}') from public.service_requests where id = '${ids.duplicatePaymentRequest}'`],
+      undefined,
+      'same operation retry state check',
+    ).trim()
+    if (!firstId || firstId !== secondId || state !== '250|1|recorded') {
+      throw new Error(`same-operation retry race produced ${firstId}|${secondId}|${state}`)
+    }
+    console.log('  concurrency: same payment operation returned one ledger-backed row')
+  }
+
+  // 4. Simultaneous photo appends must respect the five-photo cap.
   {
     const first = spawnPsql(
       harnessDb,
@@ -555,8 +625,7 @@ commit;`,
     harnessDb,
     [],
     `begin;
-delete from public.payment_history where service_request_id = '${ids.paymentRequest}';
-delete from public.service_requests where id in ('${ids.request}', '${ids.paymentRequest}', '${ids.photoRequest}');
+delete from public.service_requests where id in ('${ids.request}', '${ids.photoRequest}');
 delete from auth.users where id in ('${ids.admin}', '${ids.userA}', '${ids.userB}');
 commit;`,
     'concurrency cleanup',
@@ -646,7 +715,7 @@ async function main() {
       `mode: stage ${options.stage} bridge rehearsal (skips local-only 0813/0814 migrations to mirror production legacy policies; applies ${plannedMigrations.length} migrations)`,
     )
   } else {
-    console.log(`mode: canonical fresh-database rehearsal (${plannedMigrations.length} migrations)`)
+    console.log(`mode: canonical fresh-database rehearsal (${plannedMigrations.length} standard migrations)`)
   }
 
   ensureDatabase()
@@ -655,7 +724,27 @@ async function main() {
 
   console.log('Applying migrations in dependency order...')
   applyMigrations(plannedMigrations)
-  console.log(`Applied ${plannedMigrations.length} migrations successfully.`)
+  console.log(`Applied ${plannedMigrations.length} standard migrations successfully.`)
+
+  if (!stageMode && !options.applyOnly && !options.noTests) {
+    if (!existsSync(gatedPaymentRetirementPath)) {
+      throw new Error(`Release-gated payment retirement draft not found: ${gatedPaymentRetirementPath}`)
+    }
+    console.log('Applying release-gated payment retirement draft separately...')
+    mustRunPsql(
+      harnessDb,
+      ['-f', gatedPaymentRetirementPath],
+      undefined,
+      'explicit release-gated payment retirement rehearsal',
+    )
+    mustRunPsql(
+      harnessDb,
+      ['-f', gatedPaymentRetirementPath],
+      undefined,
+      'idempotent release-gated payment retirement draft reapply',
+    )
+    console.log('  gated retirement draft and reapply passed')
+  }
 
   if (options.applyOnly || options.noTests) return
 
@@ -675,6 +764,28 @@ async function main() {
     console.log(`Running SQL tests: ${file}`)
     await runSqlTestFile(path.join(testDir, file))
   }
+
+  const paymentOperationTest = path.join(
+    powerPilotDir,
+    'tests',
+    'payment-operation-idempotency.sql',
+  )
+  if (!existsSync(paymentOperationTest)) {
+    throw new Error(`Power-Pilot payment idempotency SQL test not found: ${paymentOperationTest}`)
+  }
+  console.log('Running Power-Pilot SQL tests: payment-operation-idempotency.sql')
+  await runSqlTestFile(paymentOperationTest)
+
+  const paymentRetirementTest = path.join(
+    powerPilotDir,
+    'tests',
+    'payment-retirement.sql',
+  )
+  if (!existsSync(paymentRetirementTest)) {
+    throw new Error(`Power-Pilot payment retirement SQL test not found: ${paymentRetirementTest}`)
+  }
+  console.log('Running Power-Pilot SQL tests: payment-retirement.sql')
+  await runSqlTestFile(paymentRetirementTest)
 
   if (!options.skipConcurrency) {
     console.log('Running real-database concurrency checks...')

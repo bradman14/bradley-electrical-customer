@@ -88,7 +88,7 @@ Behavior to expect after it is applied:
 
 ## Local verification
 
-The repository includes a reproducible local PostgreSQL harness that applies all 28 Power-Pilot and Customer-App migrations in dependency order and runs real SQL/concurrency suites covering ownership triggers, claim/portal isolation, admin operations, direct-write denials, storage access, rate limits, nonces, and photo limits. Power-Pilot document SQL suites are run separately against the same fresh local database:
+The repository includes a reproducible local PostgreSQL harness that applies all 29 standard Power-Pilot and Customer-App migrations in dependency order and runs real SQL/concurrency suites covering ownership triggers, claim/portal isolation, admin operations, direct-write denials, storage access, rate limits, nonces, and photo limits. The payment bridge is exercised with an older six-argument client before the outside-directory gated retirement draft is loaded separately. Power-Pilot document and payment SQL suites are run against the same fresh local database:
 
 ```powershell
 $env:Path = 'C:\Program Files\PostgreSQL\19\bin;' + $env:Path
