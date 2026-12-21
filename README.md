@@ -36,13 +36,33 @@ Both applications use the same Supabase project.
 
 ### Database migration order
 
-The shared Supabase project is governed by migrations from both repositories:
+The shared Supabase project is governed by migrations from both repositories.
+The dependency-ordered fresh/rehearsal sequence contains 28 migrations (13
+Customer-App and 15 Power-Pilot). The expected production pending order is:
 
-1. Existing Customer-App integration migrations (`20261205...` in this repository).
-2. Existing Power-Pilot core/admin migrations (`20261204...` through `20261217190000` in `Power-Pilot/supabase/migrations/`).
-3. The canonical corrective migration `Power-Pilot/supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql`.
+1. Power-Pilot `20261217190000_admin_request_contract_hardening.sql` (if missing)
+2. Power-Pilot `20261218090000_customer_portal_and_booking_integrity.sql` (if missing)
+3. Customer-App `20261218190000_production_edge_api_prerequisites.sql`
+4. Customer-App `20261220190000_reconcile_direct_write_security.sql`
+5. Customer-App `20261220200000_preserve_service_role_booking_ownership.sql`
+6. Customer-App `20261220300000_harden_customer_request_claim.sql`
+7. Power-Pilot `20261221120000_invoice_quotation_integrity.sql`
+8. Power-Pilot `20261221130000_quotation_downstream_lifecycle.sql`
+9. Power-Pilot `20261221140000_document_pricing_history.sql`
 
-Apply step 3 only after explicit production approval. It is idempotent and requires the earlier tables and number sequences to exist. See `docs/CUSTOMER_PORTAL_AUTH_SETUP.md` for the portal security model and `bo-api` origin configuration.
+Do not replay the early local-only bootstrap migrations (`20261205082125`,
+`20261205082804`, `20261205082815`), do not re-run Power-Pilot `20261218090000`
+after Customer-App `20261220190000`, and do not use blind `supabase db push`
+against schema-divergent staging. Apply remote migrations only after read-only
+verification and explicit approval. The canonical corrective migration
+`Power-Pilot/supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql`
+is idempotent and requires the earlier tables and number sequences to exist.
+Remote migration `20261218184425` has been identified read-only as
+`20261218184425_revoke_elevated_public_table_privileges.sql` and must be
+accounted for in the approved plan. See `docs/MIGRATION_RECONCILIATION.md` for
+the full 28-migration order, dependencies, read-only verification queries, and
+local rehearsal results, and `docs/CUSTOMER_PORTAL_AUTH_SETUP.md` for the portal
+security model and `bo-api` origin configuration.
 
 ## Environment configuration
 

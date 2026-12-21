@@ -1,47 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
+import { documentBalance, documentHistoryState, documentReference } from '../lib/document-presentation'
 import type { User } from '@supabase/supabase-js'
 import { ActionButton } from '../components/ActionButton'
 import { Screen } from '../components/layout'
 import { Spinner, StatusPill } from '../components/ui'
-import { STATUS_STAGES } from '../lib/services'
 import { normalizeStatus } from '../lib/status'
+import { bookingHistoryState, bookingProgress, contactProfile, orderBookings } from '../lib/account-presentation'
 import { getStoredRequest, getStoredToken } from '../lib/session'
 import { supabase } from '../lib/supabase'
-import { claimCustomerRequest, fetchCustomerAccount } from '../lib/customer-api'
+import { claimCustomerRecords, claimCustomerRequest, fetchCustomerAccount, fetchCustomerPortalData, type CustomerPortalData, type CustomerPortalDocument } from '../lib/customer-api'
 
 type Profile = { name: string; phone: string; location: string }
 type RequestSummary = {
   id: string
   reference: string
   service: string
-  status: string
+  status: string | null
   created_at: string
   location: string
   customer_name: string
-  customer_phone: string
+  phone: string
 }
-type DocumentItem = { description: string; quantity: number; unit_price: number; line_total: number; item_type: string }
-type CustomerDocument = {
-  id: string
-  quote_number?: string
-  invoice_number?: string
-  status: string
-  subtotal: number
-  tax_rate: number
-  tax_amount: number
-  total: number
-  amount_paid?: number
-  valid_until?: string | null
-  due_date?: string | null
-  created_at: string
-  items: DocumentItem[]
-}
-type PortalData = {
-  customers: { full_name: string; phone: string; location: string }[]
-  quotations: CustomerDocument[]
-  invoices: CustomerDocument[]
-  payments: { amount: number; payment_date: string; reference: string | null }[]
-}
+type PortalData = CustomerPortalData
 
 const PROFILE_KEY = 'bo_customer_profile_v1'
 const emptyProfile: Profile = { name: '', phone: '', location: '' }
@@ -59,26 +39,18 @@ const statusTones: Record<string, 'success' | 'warning' | 'info' | 'error'> = {
 function readProfile(): Profile {
   try {
     const saved = localStorage.getItem(PROFILE_KEY)
-    return saved ? { ...emptyProfile, ...JSON.parse(saved) } : emptyProfile
+    return saved ? contactProfile(JSON.parse(saved)) : emptyProfile
   } catch { return emptyProfile }
 }
 
 function formatMoney(value: number) {
-  return new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 }).format(Number(value) || 0)
+  return new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 2 }).format(Number(value) || 0)
 }
 
 function formatDate(value?: string | null) {
   if (!value) return 'Not specified'
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? 'Not specified' : date.toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-function progressFor(status: string) {
-  const normalized = normalizeStatus(status)
-  if (normalized === 'completed') return 100
-  if (normalized === 'cancelled') return 0
-  const index = STATUS_STAGES.findIndex((stage) => stage.key === normalized)
-  return index < 0 ? 8 : Math.round(((index + 1) / STATUS_STAGES.length) * 100)
 }
 
 export function CustomerAccount({ go }: { go: (tab: string) => void }) {
@@ -145,20 +117,35 @@ const loadAccount = useCallback(async () => {
         }
       }
 
-      // Load requests and customer records through the secure API.
-      const account = await fetchCustomerAccount()
+      // Link any customer directory records that exactly match the verified
+      // email before loading the account and portal read models.
+      try {
+        await claimCustomerRecords()
+      } catch (claimError) {
+        console.warn('Customer records could not be linked automatically.', claimError)
+      }
+
+      // Load requests and customer records through the secure API, and load
+      // quotations/invoices/payments through the authenticated portal RPC.
+      const [account, portalResult] = await Promise.all([
+        fetchCustomerAccount(),
+        fetchCustomerPortalData()
+          .then((data) => ({ data, failed: false }))
+          .catch((portalLoadError) => {
+            console.error('Customer portal documents could not be loaded.', portalLoadError)
+            return { data: emptyPortal, failed: true }
+          }),
+      ])
       const rows = account.requests as unknown as RequestSummary[]
 
       setRequests(rows)
-      setPortal({
-        ...emptyPortal,
-        customers: account.customers,
-      })
+      setPortal(portalResult.data)
+      setPortalError(portalResult.failed)
 
-      // The current API does not yet return quotations, invoices or payments.
-      setPortalError(true)
-
-      const firstCustomer = account.customers[0]
+      const customers = portalResult.data.customers.length
+        ? portalResult.data.customers
+        : account.customers
+      const firstCustomer = customers[0]
       const latestRequest = rows[0]
       const current = readProfile()
 
@@ -171,7 +158,7 @@ const loadAccount = useCallback(async () => {
             '',
           phone:
             firstCustomer?.phone ||
-            latestRequest?.customer_phone ||
+            latestRequest?.phone ||
             current.phone ||
             '',
           location:
@@ -194,7 +181,7 @@ const loadAccount = useCallback(async () => {
       const { data, error } = await supabase
         .from('service_requests')
         .select(
-          'id, reference, service, status, created_at, location, customer_name, customer_phone',
+          'id, reference, service, status, created_at, location, customer_name, phone',
         )
         .eq('id', stored.id)
         .maybeSingle()
@@ -207,7 +194,7 @@ const loadAccount = useCallback(async () => {
         if (!localStorage.getItem(PROFILE_KEY)) {
           const next = {
             name: data.customer_name ?? '',
-            phone: data.customer_phone ?? '',
+            phone: data.phone ?? '',
             location: data.location ?? '',
           }
 
@@ -305,6 +292,8 @@ const loadAccount = useCallback(async () => {
   }
 
   const firstName = (profile.name || requests[0]?.customer_name || '').trim().split(/\s+/)[0]
+  const documentsState = documentHistoryState(loading, portalError, portal.quotations.length + portal.invoices.length)
+  const historyState = bookingHistoryState(loading, loadError, requests.length)
   const inputStyle: React.CSSProperties = {
     width: '100%', minHeight: 46, padding: '11px 13px', borderRadius: 12,
     border: '1px solid var(--neutral-200)', background: '#fff', color: 'var(--navy-900)',
@@ -362,23 +351,31 @@ const loadAccount = useCallback(async () => {
         <section className="account-panel">
           <div className="account-panel-heading"><div><span className="account-kicker">BOOKING HISTORY</span><h2>Your service requests</h2></div></div>
           {linkWarning && !loading && <p role="status" className="account-notice">{linkWarning}</p>}
-          {loading ? <div className="account-loading"><Spinner size={25} /><span>Loading your account…</span></div> : loadError ? (
+          {historyState === 'loading' ? <div className="account-loading"><Spinner size={25} /><span>Loading your account…</span></div> : historyState === 'error' ? (
             <div className="account-empty"><div className="account-empty-icon">!</div><strong>We couldn’t load your account</strong><p>Check your connection and try again. Your service records have not been changed.</p><ActionButton size="sm" variant="outline" onClick={() => void loadAccount()}>Try again</ActionButton></div>
-          ) : requests.length ? (
+          ) : historyState === 'ready' ? (
             <div className="account-history-list">
-              {requests.map((request) => {
+              {orderBookings(requests).map((request) => {
                 const status = normalizeStatus(request.status)
                 const completed = status === 'completed'
                 const cancelled = status === 'cancelled'
-                const progress = progressFor(status)
+                const progress = bookingProgress(status)
                 return (
                   <article className="account-history-card" key={request.id}>
-                    <div className="account-history-head"><span className="account-reference">{request.reference}</span><StatusPill tone={statusTones[status] ?? 'info'}>{statusLabels[status] ?? status.replaceAll('_', ' ')}</StatusPill></div>
+                    <div className="account-history-head"><span className="account-reference">{request.reference}</span><StatusPill tone={status ? statusTones[status] ?? 'info' : 'info'}>{status ? statusLabels[status] ?? 'Status unavailable' : 'Status unavailable'}</StatusPill></div>
                     <strong className="account-history-service">{request.service}</strong>
-                    <div className="account-progress-track"><span style={{ width: `${progress}%` }} /></div>
-                    <div className="account-progress-caption"><span>{cancelled ? 'Request closed' : completed ? 'Service completed' : 'Service progress'}</span><strong>{progress}%</strong></div>
+                    {progress !== null && <><div className="account-progress-track"><span style={{ width: `${progress}%` }} /></div>
+                    <div className="account-progress-caption"><span>{cancelled ? 'Request closed' : completed ? 'Service completed' : 'Service progress'}</span><strong>{progress}%</strong></div></>}
                     <div className="account-history-meta"><span>{formatDate(request.created_at)}</span><span>{request.location}</span></div>
-                    <button type="button" className="account-history-link" onClick={() => go('track')}>View tracking <span aria-hidden="true">→</span></button>
+                    <details className="account-booking-details">
+                      <summary className="account-history-link">Booking details <span aria-hidden="true">⌄</span></summary>
+                      <div className="account-request-details">
+                        <div><span>Reference</span><strong>{request.reference || 'Not specified'}</strong></div>
+                        <div><span>Service</span><strong>{request.service || 'Not specified'}</strong></div>
+                        <div><span>Location</span><strong>{request.location || 'Not specified'}</strong></div>
+                        <div><span>Updated stage</span><strong>{status ? statusLabels[status] ?? 'Status unavailable' : 'Status unavailable'}</strong></div>
+                      </div>
+                    </details>
                   </article>
                 )
               })}
@@ -391,7 +388,9 @@ const loadAccount = useCallback(async () => {
 
         {user && (
           <>
-            {portalError ? (
+            {documentsState === 'loading' ? (
+              <section className="account-panel account-loading"><Spinner size={25} /><span>Loading your documents…</span></section>
+            ) : documentsState === 'error' ? (
               <section className="account-panel">
                 <div className="account-panel-heading"><div><span className="account-kicker">YOUR DOCUMENTS</span><h2>Quotations & invoices</h2></div></div>
                 <div className="account-empty"><div className="account-empty-icon">!</div><strong>We couldn’t load your documents</strong><p>Your booking history is still available. Check your connection and try again.</p><ActionButton size="sm" variant="outline" onClick={() => void loadAccount()}>Try again</ActionButton></div>
@@ -399,11 +398,11 @@ const loadAccount = useCallback(async () => {
             ) : (
               <>
                 <section className="account-panel">
-                  <div className="account-panel-heading"><div><span className="account-kicker">YOUR DOCUMENTS</span><h2>Quotations</h2></div><span className="account-count">{portal.quotations.length}</span></div>
+                  <div className="account-panel-heading"><div><span className="account-kicker">YOUR DOCUMENTS</span><h2>Quotations</h2></div><span className="account-count">{portal.quotations.length}</span><button type="button" className="account-edit" disabled={loading} onClick={() => void loadAccount()}>Refresh</button></div>
                   {portal.quotations.length ? portal.quotations.map((doc) => <DocumentCard key={doc.id} doc={doc} kind="quotation" />) : <div className="account-document-empty">No quotations have been shared with this account yet.</div>}
                 </section>
                 <section className="account-panel">
-                  <div className="account-panel-heading"><div><span className="account-kicker">PAYMENT & BILLING</span><h2>Invoices</h2></div><span className="account-count">{portal.invoices.length}</span></div>
+                  <div className="account-panel-heading"><div><span className="account-kicker">PAYMENT & BILLING</span><h2>Invoices</h2></div><span className="account-count">{portal.invoices.length}</span><button type="button" className="account-edit" disabled={loading} onClick={() => void loadAccount()}>Refresh</button></div>
                   {portal.invoices.length ? portal.invoices.map((doc) => <DocumentCard key={doc.id} doc={doc} kind="invoice" />) : <div className="account-document-empty">Invoices will appear here when B.O Electrical issues them to your linked customer record.</div>}
                   {portal.payments.length > 0 && <div className="account-payments"><strong>Recent payments</strong>{portal.payments.map((payment, index) => <div className="account-payment-row" key={`${payment.reference ?? 'payment'}-${payment.payment_date}-${index}`}><span>{payment.reference ? `${payment.reference} · ` : ''}{formatDate(payment.payment_date)}</span><strong>{formatMoney(payment.amount)}</strong></div>)}</div>}
                 </section>
@@ -442,17 +441,20 @@ const loadAccount = useCallback(async () => {
   )
 }
 
-function DocumentCard({ doc, kind }: { doc: CustomerDocument; kind: 'quotation' | 'invoice' }) {
-  const number = kind === 'quotation' ? doc.quote_number : doc.invoice_number
-  const paid = Number(doc.amount_paid ?? 0)
-  const remaining = Math.max(0, Number(doc.total) - paid)
+function DocumentCard({ doc, kind }: { doc: CustomerPortalDocument; kind: 'quotation' | 'invoice' }) {
+  const number = documentReference(kind, doc)
+  const paid = doc.amount_paid == null ? null : Number(doc.amount_paid)
+  const remaining = documentBalance(Number(doc.total), paid ?? undefined)
   return (
     <article className="account-document-card">
       <div className="account-history-head"><span className="account-reference">{number}</span><StatusPill tone={doc.status === 'paid' || doc.status === 'approved' ? 'success' : doc.status === 'rejected' || doc.status === 'cancelled' ? 'error' : 'warning'}>{doc.status.replaceAll('_', ' ')}</StatusPill></div>
       <div className="account-document-total">{formatMoney(doc.total)}</div>
+      <div className="account-document-subtitle">Issued {formatDate(doc.created_at)}</div>
+      <div className="account-document-subtitle">Subtotal {formatMoney(doc.subtotal)} · Tax {doc.tax_rate}% · {formatMoney(doc.tax_amount)}</div>
       <div className="account-document-subtitle">{kind === 'quotation' ? `Valid until ${formatDate(doc.valid_until)}` : `Due ${formatDate(doc.due_date)}`}</div>
-      {kind === 'invoice' && <div className="account-document-balance"><span>Paid {formatMoney(paid)}</span><strong>Balance {formatMoney(remaining)}</strong></div>}
-      {doc.items?.length > 0 && <details className="account-document-items"><summary>View ${doc.items.length} line items</summary>{doc.items.map((item, index) => <div className="account-document-item" key={index}><span>{item.description} × {item.quantity}</span><strong>{formatMoney(item.line_total)}</strong></div>)}</details>}
+      {kind === 'invoice' && <div className="account-document-balance"><span>Paid {paid == null ? 'Unavailable' : formatMoney(paid)}</span><strong>Balance {remaining == null ? 'Unavailable' : formatMoney(remaining)}</strong></div>}
+      {!doc.items?.length && <div className="account-document-subtitle">No line items available.</div>}
+      {doc.items?.length > 0 && <details className="account-document-items"><summary>View {doc.items.length} line items</summary>{doc.items.map((item, index) => <div className="account-document-item" key={index}><span>{item.description} × {item.quantity} @ {formatMoney(item.unit_price)}</span><strong>{formatMoney(item.line_total)}</strong></div>)}</details>}
     </article>
   )
 }

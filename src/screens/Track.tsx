@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
 import { Card, Screen } from '../components/layout'
 import { Spinner, StatusPill } from '../components/ui'
-import { STATUS_STAGES, type StatusKey } from '../lib/services'
-import { normalizeStatus } from '../lib/status'
+import { STATUS_STAGES } from '../lib/services'
+import { getStatusStageIndex, normalizeStatus } from '../lib/status'
 import { getStoredToken, getStoredRequest, clearStoredRequest } from '../lib/session'
 import { supabase } from '../lib/supabase'
 
@@ -11,11 +11,11 @@ type RequestRow = {
   id: string
   reference: string
   service: string
-  status: StatusKey
+  status: string | null
   electrician_name: string | null
   created_at: string
-  customer_lat: number | null
-  customer_lng: number | null
+  latitude: number | null
+  longitude: number | null
 }
 
 export function Track({ go }: { go: (tab: string) => void }) {
@@ -42,7 +42,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
     ;(async () => {
       const { data, error } = await supabase
         .from('service_requests')
-                .select('id, reference, service, status, electrician_name, created_at, customer_lat, customer_lng')
+                .select('id, reference, service, status, electrician_name, created_at, latitude, longitude')
         .eq('id', requestId)
         .maybeSingle()
       if (!active) return
@@ -69,7 +69,7 @@ export function Track({ go }: { go: (tab: string) => void }) {
       if (document.visibilityState !== 'visible') return
       const { data, error } = await supabase
         .from('service_requests')
-                .select('id, reference, service, status, electrician_name, created_at, customer_lat, customer_lng')
+                .select('id, reference, service, status, electrician_name, created_at, latitude, longitude')
         .eq('id', activeRequestId)
         .maybeSingle()
       if (!active || error || !data) return
@@ -188,7 +188,7 @@ const STATUS_TONE: Record<string, 'success' | 'warning' | 'info' | 'error'> = {
   rejected: 'error',
 }
 
-function StatusTimeline({ status }: { status: StatusKey }) {
+function StatusTimeline({ status }: { status: string | null }) {
   if (status === 'rejected') {
     return (
       <div style={{ textAlign: 'center', padding: '16px 0' }}>
@@ -210,11 +210,21 @@ function StatusTimeline({ status }: { status: StatusKey }) {
     )
   }
   const normalizedStatus = normalizeStatus(status)
-  const currentIndex = STATUS_STAGES.findIndex((s) => s.key === normalizedStatus)
+  const currentIndex = getStatusStageIndex(status)
+  if (currentIndex < 0) {
+    return (
+      <div role="status" style={{ textAlign: 'center', padding: '16px 0' }}>
+        <StatusPill tone="info">Status Unavailable</StatusPill>
+        <p style={{ fontSize: 13, color: 'var(--text-body)', marginTop: 10 }}>
+          We could not display the current stage. Please check again later or contact our team.
+        </p>
+      </div>
+    )
+  }
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 18 }}>
-        <StatusPill tone={STATUS_TONE[normalizedStatus] ?? 'info'}>{STATUS_STAGES[currentIndex]?.label}</StatusPill>
+        <StatusPill tone={normalizedStatus ? STATUS_TONE[normalizedStatus] ?? 'info' : 'info'}>{STATUS_STAGES[currentIndex]?.label}</StatusPill>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
         {STATUS_STAGES.map((stage, i) => {
@@ -318,7 +328,7 @@ function LiveMapCard({ request }: { request: RequestRow }) {
         {hasFix && electricianPos ? (
           <MiniMap
             electrician={electricianPos}
-            customer={request.customer_lat != null && request.customer_lng != null ? { lat: request.customer_lat, lng: request.customer_lng } : null}
+            customer={request.latitude != null && request.longitude != null ? { lat: request.latitude, lng: request.longitude } : null}
           />
         ) : (
           <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24, textAlign: 'center', background: 'var(--neutral-100)' }}>
@@ -336,8 +346,8 @@ function LiveMapCard({ request }: { request: RequestRow }) {
       {hasFix && lastUpdate && (
         <div style={{ padding: '10px 20px 14px', fontSize: 12, color: 'var(--text-body)' }}>
           Last location update: {lastUpdate}
-          {request.customer_lat != null && electricianPos && (
-            <> · Distance: ~{haversineKm(request.customer_lat, request.customer_lng!, electricianPos.lat, electricianPos.lng).toFixed(1)} km away</>
+          {request.latitude != null && electricianPos && (
+            <> · Distance: ~{haversineKm(request.latitude, request.longitude!, electricianPos.lat, electricianPos.lng).toFixed(1)} km away</>
           )}
         </div>
       )}

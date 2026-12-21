@@ -9,7 +9,7 @@ import {
   storeRequest,
   uploadPhotos,
 } from '../lib/session'
-import { createCustomerServiceRequest } from '../lib/customer-api'
+import { createCustomerServiceRequest, type CreateServiceRequestFields } from '../lib/customer-api'
 import { TurnstileWidget } from '../components/TurnstileWidget'
 
 type Submitted = {
@@ -127,13 +127,13 @@ export function Book({ go }: { go: (tab: string) => void }) {
       const created = await ensureRequestRow({
         fields: {
           customer_name: name.trim(),
-          customer_phone: normalizedPhone,
+          phone: normalizedPhone,
           service,
           property_type: propertyType,
           location: landmark.trim() ? `${location.trim()} (Near: ${landmark.trim()})` : location.trim(),
-          description: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
-          customer_lat: gps?.lat ?? null,
-          customer_lng: gps?.lng ?? null,
+          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
+          latitude: gps?.lat ?? null,
+          longitude: gps?.lng ?? null,
         },
         photos,
         bookingTurnstileToken,
@@ -349,7 +349,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 async function ensureRequestRow(args: {
-  fields: Record<string, unknown>
+  fields: CreateServiceRequestFields
   photos: File[]
   bookingTurnstileToken: string
   photoTurnstileToken: string | null

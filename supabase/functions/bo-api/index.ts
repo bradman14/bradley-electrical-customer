@@ -14,6 +14,11 @@ import {
   RequestBodyError,
   type CustomerAction,
 } from './_shared/request-limits.ts'
+import {
+  CUSTOMER_ACCOUNT_REQUEST_SELECT,
+  mapCustomerAccountRequest,
+  parseBookingFields,
+} from './_shared/schema-compat.ts'
 
 const ALLOWED_ORIGINS = new Set([
   'https://bradley-electrical.bradleyodindo.workers.dev',
@@ -347,7 +352,7 @@ async function verifyTurnstile(
   const expectedHostnames = new Set(
     (
       Deno.env.get('TURNSTILE_HOSTNAMES') ??
-      'bradley-electrical.bradleyodindo.workers.dev,app.boelectrical'
+      'bradley-electrical.bradleyodindo.workers.dev,app.boelectrical,bradley-electrical-customer.bradleyodindo.workers.dev'
     )
       .split(',')
       .map((hostname) => hostname.trim().toLowerCase())
@@ -465,11 +470,12 @@ async function handleServiceRequestSubmit(
       ? fields.customer_name.trim()
       : ''
 
-  // FIX: Match the customer booking form.
-  const phone =
-    typeof fields.customer_phone === 'string'
-      ? fields.customer_phone.trim()
-      : ''
+  const {
+    phone,
+    problem,
+    latitude,
+    longitude,
+  } = parseBookingFields(fields)
 
   const service =
     typeof fields.service === 'string'
@@ -485,15 +491,6 @@ async function handleServiceRequestSubmit(
     typeof fields.location === 'string'
       ? fields.location.trim()
       : ''
-
-  // FIX: Match the customer booking form.
-  const problem =
-    typeof fields.description === 'string'
-      ? fields.description.trim()
-      : null
-
-  const latitude = fields.customer_lat
-  const longitude = fields.customer_lng
 
   const allowedServices = new Set([
     'Electrical Installation',
@@ -694,19 +691,14 @@ async function handleServiceRequestSubmit(
       customer_email:
         customerUser?.email ?? null,
       customer_name: customerName,
-
-      // FIX: Correct database column names.
-      customer_phone: phone,
-
+      phone,
       service,
       property_type: propertyType,
       location,
-
-      // FIX: Correct database column names.
-      description: problem,
-      customer_lat:
+      problem,
+      latitude:
         hasCoordinates ? latitude : null,
-      customer_lng:
+      longitude:
         hasCoordinates ? longitude : null,
     })
     .select('id, reference')
@@ -1244,6 +1236,17 @@ async function handleClaimCustomerRequest(
     if (limited) return limited
   }
 
+  if (!user.email_confirmed_at) {
+    return json(
+      req,
+      {
+        error:
+          'A verified email address is required to claim this request.',
+      },
+      403,
+    )
+  }
+
   const body = await req.json().catch(() => null) as
     | JsonObject
     | null
@@ -1269,19 +1272,82 @@ async function handleClaimCustomerRequest(
 
   const supabase = getAdminClient()
 
-  const { data, error } = await supabase
-    .from('service_requests')
-    .update({
-      customer_user_id: user.id,
-      customer_email: user.email ?? null,
-    })
-    // FIX: Use validated credentials.
-    .eq('id', credentials.requestId)
-    .eq('access_token', credentials.token)
-    .select('id')
-    .maybeSingle()
+  // The database RPC owns the atomic ownership decision. The Edge Function
+  // supplies only the verified auth user ID and the validated request
+  // credentials; it never trusts customer IDs or email addresses from the
+  // request body.
+  const { data, error } = await supabase.rpc(
+    'bo_edge_claim_customer_request',
+    {
+      p_request_id: credentials.requestId,
+      p_access_token: credentials.token,
+      p_user_id: user.id,
+    },
+  )
 
   if (error) {
+    const code = (error as { code?: string }).code
+
+    if (code === 'PT409') {
+      return json(
+        req,
+        {
+          error:
+            'This request is already linked to another account.',
+        },
+        409,
+      )
+    }
+
+    if (code === 'PT401') {
+      return json(
+        req,
+        {
+          error:
+            'A valid customer sign-in is required.',
+        },
+        401,
+      )
+    }
+
+    if (code === 'PT403') {
+      return json(
+        req,
+        {
+          error:
+            'A verified email address is required to claim this request.',
+        },
+        403,
+      )
+    }
+
+    if (code === 'PT404') {
+      return json(
+        req,
+        {
+          error:
+            'Request not found or access denied.',
+        },
+        404,
+      )
+    }
+
+    if (code === 'PT400') {
+      return json(
+        req,
+        {
+          error:
+            'A valid request ID and access token are required.',
+        },
+        400,
+      )
+    }
+
+    console.error(
+      'bo-api customer request claim RPC failed',
+      { code },
+    )
+
     return json(
       req,
       {
@@ -1292,21 +1358,25 @@ async function handleClaimCustomerRequest(
     )
   }
 
-  if (!data) {
+  if (data !== true) {
+    console.error(
+      'bo-api customer request claim RPC returned an unexpected result',
+    )
+
     return json(
       req,
       {
         error:
-          'Request not found or access denied.',
+          'The request could not be claimed. Please try again.',
       },
-      404,
+      503,
     )
   }
 
   return json(
     req,
     {
-      id: data.id,
+      id: credentials.requestId,
       claimed: true,
     },
   )
@@ -1353,13 +1423,94 @@ async function handleCustomerAccount(
   const supabase = getAdminClient()
 
   const email =
-    user.email?.trim().toLowerCase() ?? null
+    user.email_confirmed_at
+      ? user.email?.trim().toLowerCase() ?? null
+      : null
+
+  const customerRows: JsonObject[] = []
+  const customerIds: string[] = []
+  const seenCustomerIds = new Set<string>()
+
+  const addCustomers = (rows: JsonObject[] | null) => {
+    for (const row of rows ?? []) {
+      const id = typeof row.id === 'string' ? row.id : null
+      if (!id || seenCustomerIds.has(id)) continue
+      seenCustomerIds.add(id)
+      customerIds.push(id)
+      customerRows.push(row)
+    }
+  }
+
+  const { data: ownedCustomers, error: ownedCustomerError } =
+    await supabase
+      .from('customers')
+      .select('id, full_name, phone, email, location')
+      .eq('auth_user_id', user.id)
+      .order('created_at', { ascending: true })
+      .limit(20)
+
+  if (ownedCustomerError) {
+    console.error(
+      'bo-api customer profile lookup failed',
+    )
+
+    return json(
+      req,
+      {
+        error:
+          'Customer profile could not be loaded.',
+      },
+      503,
+    )
+  }
+
+  addCustomers(ownedCustomers)
+
+  if (email) {
+    const { data: unownedEmailCustomers, error: emailCustomerError } =
+      await supabase
+        .from('customers')
+        .select('id, full_name, phone, email, location')
+        .is('auth_user_id', null)
+        .eq('email', email)
+        .order('created_at', { ascending: true })
+        .limit(20)
+
+    if (emailCustomerError) {
+      console.error(
+        'bo-api customer email profile lookup failed',
+      )
+
+      return json(
+        req,
+        {
+          error:
+            'Customer profile could not be loaded.',
+        },
+        503,
+      )
+    }
+
+    addCustomers(unownedEmailCustomers)
+  }
+
+  const requestRows: JsonObject[] = []
+  const seenRequestIds = new Set<string>()
+
+  const addRequests = (rows: JsonObject[] | null) => {
+    for (const row of rows ?? []) {
+      const id = typeof row.id === 'string' ? row.id : null
+      if (!id || seenRequestIds.has(id)) continue
+      seenRequestIds.add(id)
+      requestRows.push(row)
+    }
+  }
 
   const { data: ownedRequests, error: ownedError } =
     await supabase
       .from('service_requests')
       .select(
-        'id, reference, service, status, created_at, location, customer_name, customer_phone',
+        CUSTOMER_ACCOUNT_REQUEST_SELECT,
       )
       .eq('customer_user_id', user.id)
       .order('created_at', { ascending: false })
@@ -1380,16 +1531,22 @@ async function handleCustomerAccount(
     )
   }
 
-  let requests = ownedRequests ?? []
+  addRequests(ownedRequests)
 
   if (email) {
+    // customer_email is stored as lower(trim(email)) by the ownership trigger
+    // and claim RPC. Use exact equality so LIKE metacharacters such as `_` and
+    // `%` in an address can never match another customer's email. Only unowned
+    // legacy requests are matched by email; an owned request must match its
+    // owner ID so a stale email can never expose another account's request.
     const { data: emailRequests, error: emailError } =
       await supabase
         .from('service_requests')
         .select(
-          'id, reference, service, status, created_at, location, customer_name, customer_phone',
+          CUSTOMER_ACCOUNT_REQUEST_SELECT,
         )
-        .ilike('customer_email', email)
+        .is('customer_user_id', null)
+        .eq('customer_email', email)
         .order('created_at', { ascending: false })
         .limit(30)
 
@@ -1408,51 +1565,55 @@ async function handleCustomerAccount(
       )
     }
 
-    const seen = new Set(
-      requests.map((request) => request.id),
-    )
-
-    for (const request of emailRequests ?? []) {
-      if (!seen.has(request.id)) {
-        requests.push(request)
-      }
-    }
+    addRequests(emailRequests)
   }
 
-  let customers: JsonObject[] = []
+  if (customerIds.length > 0) {
+    const { data: customerRequests, error: customerRequestError } =
+      await supabase
+        .from('service_requests')
+        .select(
+          CUSTOMER_ACCOUNT_REQUEST_SELECT,
+        )
+        .in('customer_id', customerIds)
+        .order('created_at', { ascending: false })
+        .limit(30)
 
-  if (email) {
-    const {
-      data: customerRows,
-      error: customerError,
-    } = await supabase
-      .from('customers')
-      .select(
-        'full_name, phone, email, location',
-      )
-      .eq('email', email)
-      .limit(10)
-
-    if (customerError) {
+    if (customerRequestError) {
       console.error(
-        'bo-api customer profile lookup failed',
+        'bo-api customer account linked request lookup failed',
       )
 
       return json(
         req,
         {
           error:
-            'Customer profile could not be loaded.',
+            'Customer requests could not be loaded.',
         },
         503,
       )
     }
 
-    customers = customerRows ?? []
+    addRequests(customerRequests)
   }
 
+  requestRows.sort((left, right) =>
+    String(right.created_at ?? '').localeCompare(
+      String(left.created_at ?? ''),
+    ),
+  )
+
+  const customers = customerRows.map((row) => ({
+    full_name: row.full_name,
+    phone: row.phone,
+    email: row.email ?? null,
+    location: row.location ?? '',
+  }))
+
   return json(req, {
-    requests: requests ?? [],
+    requests: requestRows
+      .slice(0, 30)
+      .map(mapCustomerAccountRequest),
     customers,
   })
 }

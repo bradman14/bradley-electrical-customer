@@ -4,6 +4,7 @@ import { Screen } from '../components/layout'
 import { Spinner } from '../components/ui'
 import { getStoredRequest, getStoredToken } from '../lib/session'
 import { fetchCustomerMessages, sendCustomerMessage, type CustomerMessage } from '../lib/customer-api'
+import { mergeMessages } from '../lib/message-order'
 
 export function Messages({ go }: { go: (tab: string) => void }) {
   const stored = getStoredRequest()
@@ -12,25 +13,29 @@ export function Messages({ go }: { go: (tab: string) => void }) {
   const [messages, setMessages] = useState<CustomerMessage[]>([])
   const [loading, setLoading] = useState(!!requestId && !!token)
   const [error, setError] = useState<string | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const revision = useRef(0)
+  const sendingRef = useRef(false)
 
   useEffect(() => {
     if (!requestId || !token) return
     let active = true
     const load = async () => {
       if (document.visibilityState !== 'visible') return
+      const startedAt = revision.current
       try {
         const rows = await fetchCustomerMessages(requestId, token)
-        if (!active) return
-        setMessages(rows)
+        if (!active || startedAt !== revision.current) return
+        setMessages(mergeMessages(rows))
         setError(null)
         const latest = rows[rows.length - 1]
         if (latest) localStorage.setItem('bo_last_seen_message', latest.created_at)
       } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Could not load messages.')
+        if (active && startedAt === revision.current) setError(err instanceof Error ? err.message : 'Could not load messages.')
       } finally {
         if (active) setLoading(false)
       }
@@ -50,17 +55,21 @@ export function Messages({ go }: { go: (tab: string) => void }) {
 
   async function send() {
     const body = draft.trim()
-    if (!body || !requestId || !token || sending) return
+    if (!body || !requestId || !token || sendingRef.current) return
+    sendingRef.current = true
+    revision.current++
     setSending(true)
-    setError(null)
+    setSendError(null)
     try {
       const message = await sendCustomerMessage(requestId, token, body)
-      setMessages((current) => [...current, message])
-      setDraft('')
+      revision.current++
+      setMessages((current) => mergeMessages(current, [message]))
+      setDraft((current) => current.trim() === body ? '' : current)
       localStorage.setItem('bo_last_seen_message', message.created_at)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Message could not be sent.')
+      setSendError(err instanceof Error ? err.message : 'Message could not be sent. Check the conversation before retrying.')
     } finally {
+      sendingRef.current = false
       setSending(false)
     }
   }
@@ -111,6 +120,9 @@ export function Messages({ go }: { go: (tab: string) => void }) {
       {error && <div role="alert" style={{ margin: '12px 20px', padding: 12, borderRadius: 10, background: '#fee2e2', color: '#991b1b', fontSize: 13 }}>
         {error}
         <div style={{ marginTop: 10 }}><ActionButton variant="outline" size="sm" onClick={() => setRefreshKey((v) => v + 1)}>Try Again</ActionButton></div>
+      </div>}
+      {sendError && <div role="alert" style={{ margin: '12px 20px', color: '#991b1b', fontSize: 13 }}>
+        {sendError} Your draft is available to retry.
       </div>}
 
       <div style={{ position: 'fixed', bottom: 72, left: 0, right: 0, padding: '12px 16px', background: 'rgba(248,250,252,0.9)', backdropFilter: 'blur(10px)', borderTop: '1px solid var(--neutral-200)', display: 'flex', gap: 10 }}>

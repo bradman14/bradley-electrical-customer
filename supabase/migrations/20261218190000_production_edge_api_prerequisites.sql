@@ -2,6 +2,39 @@
 -- and safe customer photo-path attachment. This migration does not alter
 -- customer data rows; it may discard obsolete private rate-limit counters.
 create schema if not exists private;
+
+-- The customer portal RPCs are replaced with SECURITY DEFINER implementations
+-- by Power-Pilot 20261218090000, so the authenticated role must not retain
+-- USAGE on schema private. Fail if the required portal migration has not run:
+-- leaving the older SECURITY INVOKER wrappers in place while revoking this
+-- privilege would break portal calls with "permission denied for schema private".
+do $$
+begin
+  if to_regprocedure('public.bo_claim_customer_records()') is null
+     or to_regprocedure('public.bo_claim_request(uuid)') is null
+     or to_regprocedure('public.bo_customer_portal_data()') is null
+     or not exists (
+       select 1
+       from pg_proc p
+       where p.oid = to_regprocedure('public.bo_claim_customer_records()')
+         and p.prosecdef
+     )
+     or not exists (
+       select 1
+       from pg_proc p
+       where p.oid = to_regprocedure('public.bo_claim_request(uuid)')
+         and p.prosecdef
+     )
+     or not exists (
+       select 1
+       from pg_proc p
+       where p.oid = to_regprocedure('public.bo_customer_portal_data()')
+         and p.prosecdef
+     ) then
+    raise exception 'Power-Pilot migration 20261218090000 must be applied before this migration so the customer portal RPCs are SECURITY DEFINER.';
+  end if;
+end $$;
+
 revoke all on schema private from public, anon, authenticated;
 
 create table if not exists private.bo_edge_proxy_nonces (

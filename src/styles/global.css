@@ -909,3 +909,14 @@ select option { background:#0b192b;color:#f4f0e5; }
 .install-success-mark { background:rgba(224,189,89,.12) !important;color:#f0d47d !important;border-color:rgba(224,189,89,.3) !important; }
 a { color:#ebcf78; }
 @media (max-width:560px) { #root>div { box-shadow:none; } }
+
+.account-booking-details summary { list-style: none; }
+.account-booking-details summary::-webkit-details-marker { display: none; }
+.account-booking-details[open] summary span { transform: rotate(180deg); }
+.account-booking-details .account-request-details { margin-top: 8px; }
+@media (max-width: 480px) {
+  .account-history-head { flex-wrap: wrap; }
+  .account-request-details > div, .account-profile-list > div { gap: 8px; }
+  .account-request-details strong, .account-profile-list strong { overflow-wrap: anywhere; }
+  .account-refresh { min-width: 44px; min-height: 44px; }
+}

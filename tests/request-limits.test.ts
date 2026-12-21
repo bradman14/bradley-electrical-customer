@@ -179,6 +179,52 @@ test('Worker and Edge allowed origins stay consistent without wildcards', async 
   }
 })
 
+test('Edge Turnstile hostname defaults stay consistent with documentation', async () => {
+  const edgeSource = await readFile(
+    new URL('../supabase/functions/bo-api/index.ts', import.meta.url),
+    'utf8',
+  )
+  const turnstileDocs = await readFile(
+    new URL('../docs/turnstile-setup.md', import.meta.url),
+    'utf8',
+  )
+
+  const edgeDefaultMatch = edgeSource.match(
+    /Deno\.env\.get\('TURNSTILE_HOSTNAMES'\)\s*\?\?\s*'([^']*)'/,
+  )
+  assert.ok(edgeDefaultMatch)
+  const edgeDefaults = edgeDefaultMatch[1]
+    .split(',')
+    .map((hostname) => hostname.trim())
+    .filter(Boolean)
+
+  const widgetSection = turnstileDocs.match(
+    /## Widget configuration([\s\S]*?)## /,
+  )
+  assert.ok(widgetSection)
+  const documentedHosts = [...widgetSection[1].matchAll(/^- `([^`]+)`/gm)].map(
+    (match) => match[1],
+  )
+
+  const expectedHosts = [
+    'bradley-electrical.bradleyodindo.workers.dev',
+    'bradley-electrical-customer.bradleyodindo.workers.dev',
+    'app.boelectrical',
+  ]
+  assert.deepEqual([...edgeDefaults].sort(), [...expectedHosts].sort())
+  assert.deepEqual([...documentedHosts].sort(), [...expectedHosts].sort())
+  for (const hostname of edgeDefaults) {
+    assert.equal(hostname.includes('*'), false, `wildcard hostname not allowed: ${hostname}`)
+    assert.notEqual(hostname, 'localhost')
+    assert.notEqual(hostname, 'capacitor://localhost')
+  }
+  assert.ok(
+    turnstileDocs.includes(
+      'bradley-electrical.bradleyodindo.workers.dev,app.boelectrical,bradley-electrical-customer.bradleyodindo.workers.dev',
+    ),
+  )
+})
+
 test('SQL rate-limit constraint and RPC validation match the application scopes', async () => {
   const migration = await readFile(
     new URL(
