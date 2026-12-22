@@ -1,12 +1,17 @@
 {
-  // Standard Vite SPA on Cloudflare Workers (no Cloudflare Vite plugin).
-  // Assets must come from the Vite build output so /assets/*.js is real JS,
-  // not a fallback copy of index.html.
+  // Production SPA and signed customer API proxy.
   "name": "bradley-electrical",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-11-07",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
     "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "SUPABASE_URL": "https://spnhijwecvqpjaobnsrg.supabase.co",
+    "ALLOWED_ORIGINS": "https://bradley-electrical.bradleyodindo.workers.dev,https://bradley-electrical-customer.bradleyodindo.workers.dev,https://app.boelectrical,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,https://localhost,capacitor://localhost"
   },
   "previews": {}
 }
