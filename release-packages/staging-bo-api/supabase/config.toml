@@ -1,0 +1,2 @@
+[functions.bo-api]
+verify_jwt = false

@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { mapCustomerMessage, type CustomerMessage } from './message-contract'
 
 function getClientConfig() {
   const apiUrl = import.meta.env.VITE_BO_API_URL as string | undefined;
@@ -26,12 +27,7 @@ async function apiRequest(path: string, init: RequestInit) {
   return payload as Record<string, unknown>;
 }
 
-export type CustomerMessage = {
-  id: string;
-  sender: "customer" | "business";
-  body: string;
-  created_at: string;
-};
+export type { CustomerMessage } from './message-contract'
 
 export async function claimCustomerRequest(requestId: string, token: string): Promise<void> {
   await apiRequest("claim-customer-request", {
@@ -120,7 +116,9 @@ export async function fetchCustomerMessages(requestId: string, token: string): P
     body: JSON.stringify({ action: "list", request_id: requestId, access_token: token }),
   });
   if (!Array.isArray(result.messages)) return [];
-  return result.messages as CustomerMessage[];
+  return result.messages
+    .map(mapCustomerMessage)
+    .filter((message): message is CustomerMessage => message !== null);
 }
 
 export async function sendCustomerMessage(requestId: string, token: string, body: string): Promise<CustomerMessage> {
@@ -129,8 +127,9 @@ export async function sendCustomerMessage(requestId: string, token: string, body
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id: requestId, access_token: token, body }),
   });
-  if (!result.message || typeof result.message !== "object") throw new Error("The message was not confirmed by the server.");
-  return result.message as CustomerMessage;
+  const message = mapCustomerMessage(result.message)
+  if (!message) throw new Error("The message was not confirmed by the server.");
+  return message;
 }
 
 export type CreatedServiceRequest = {

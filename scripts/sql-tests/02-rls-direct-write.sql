@@ -323,7 +323,8 @@ do $$
 declare
   v_count integer;
 begin
-  select count(*) into v_count from public.service_requests;
+  select count(*) into v_count from public.service_requests
+  where id <> 'd9000000-0000-4000-8000-000000000001';
   perform public._test_assert(v_count = 2, 'signed-in customer with token sees own request and token request');
 
   select count(*) into v_count
@@ -356,7 +357,8 @@ declare
   v_count integer;
   v_value text;
 begin
-  select count(*) into v_count from public.service_requests;
+  select count(*) into v_count from public.service_requests
+  where id <> 'd9000000-0000-4000-8000-000000000001';
   perform public._test_assert(v_count = 4, 'admin can read all service requests');
 
   select count(*) into v_count from public.customers;

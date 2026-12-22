@@ -264,6 +264,7 @@ const stageMigrations = {
   1: [
     { repo: 'power-pilot', file: '20261217190000_admin_request_contract_hardening.sql' },
     { repo: 'power-pilot', file: '20261218090000_customer_portal_and_booking_integrity.sql' },
+    { repo: 'power-pilot', file: '20261218185659_reconcile_staging_schema_payment.sql' },
     { repo: 'customer', file: '20261218190000_production_edge_api_prerequisites.sql' },
     { repo: 'customer', file: '20261220200000_preserve_service_role_booking_ownership.sql' },
     { repo: 'customer', file: '20261220300000_harden_customer_request_claim.sql' },
@@ -276,15 +277,14 @@ const stageMigrations = {
     { repo: 'power-pilot', file: '20261221130000_quotation_downstream_lifecycle.sql' },
     { repo: 'power-pilot', file: '20261221140000_document_pricing_history.sql' },
     { repo: 'power-pilot', file: '20261221150000_payment_operation_idempotency.sql' },
+    { repo: 'customer', file: '20261222110000_reconcile_staging_booking_security.sql' },
+    { repo: 'power-pilot', file: '20261222120000_reconcile_document_lifecycle.sql' },
+    { repo: 'power-pilot', file: '20261222130000_sync_technician_job_availability.sql' },
+    { repo: 'power-pilot', file: '20261222140000_reconcile_invoice_payment_state.sql' },
+    { repo: 'power-pilot', file: '20261222150000_job_status_history.sql' },
+    { repo: 'power-pilot', file: '20261222160000_link_quotations_to_existing_jobs.sql' },
   ],
 }
-
-const gatedPaymentRetirementPath = path.join(
-  powerPilotDir,
-  'supabase',
-  'release-gated',
-  'retire_legacy_payment_rpc.draft.sql',
-)
 
 const migrations = [
   ...coreMigrations,
@@ -347,6 +347,68 @@ function applyMigrations(list) {
     if (!existsSync(filePath)) {
       throw new Error(`Migration file not found: ${filePath}`)
     }
+    if (entry.file === '20261222110000_reconcile_staging_booking_security.sql') {
+      const fixture = `
+begin;
+insert into auth.users(id,email,email_confirmed_at) values
+ ('d9000000-0000-4000-8000-000000000010','stage2-admin@example.test',now()),
+ ('d9000000-0000-4000-8000-000000000011','stage2-customer@example.test',now())
+on conflict (id) do nothing;
+insert into public.customers(id,full_name,phone,email,location,auth_user_id)
+values ('d9000000-0000-4000-8000-000000000002','Staging Gap Fixture','254770000901','stage2-customer@example.test','Nairobi','d9000000-0000-4000-8000-000000000011')
+on conflict (id) do nothing;
+set local request.jwt.claims = '{"role":"service_role"}';
+set local role service_role;
+insert into public.service_requests(id,customer_id,customer_user_id,customer_email,customer_name,phone,service,property_type,location,status,access_token,job_price)
+values ('d9000000-0000-4000-8000-000000000001','d9000000-0000-4000-8000-000000000002','d9000000-0000-4000-8000-000000000011','stage2-customer@example.test','Staging Gap Fixture','254770000901','Electrical Repairs','House','Nairobi','received',repeat('d9',32),500)
+on conflict (id) do nothing;
+insert into public.quotations(id,quote_number,customer_id,status,subtotal,total)
+values ('d9000000-0000-4000-8000-000000000003','STAGE2-Q-1','d9000000-0000-4000-8000-000000000002','approved',500,500)
+on conflict (id) do nothing;
+insert into public.jobs(id,job_number,customer_id,service_request_id,quotation_id,service_category,job_price,status)
+values ('d9000000-0000-4000-8000-000000000004','STAGE2-J-1','d9000000-0000-4000-8000-000000000002','d9000000-0000-4000-8000-000000000001','d9000000-0000-4000-8000-000000000003','Electrical Repairs',500,'quoted')
+on conflict (id) do nothing;
+insert into public.invoices(id,invoice_number,customer_id,job_id,quotation_id,status,subtotal,total)
+values ('d9000000-0000-4000-8000-000000000005','STAGE2-I-1','d9000000-0000-4000-8000-000000000002','d9000000-0000-4000-8000-000000000004','d9000000-0000-4000-8000-000000000003','unpaid',500,500)
+on conflict (id) do nothing;
+insert into public.document_items(id,document_type,quotation_id,item_type,description,quantity,unit_price,line_total,original_unit_price,discount_rate,discount_amount)
+values ('d9000000-0000-4000-8000-000000000006','quotation','d9000000-0000-4000-8000-000000000003','material','Existing line',1,500,500,550,9.09,50)
+on conflict (id) do nothing;
+reset role;
+do $$ begin
+  if (select count(*) from pg_trigger where tgrelid='public.payment_history'::regclass
+      and tgname in ('bo_payment_history_enforce_operation_ledger','bo_payment_history_mark_operation_recorded','bo_payment_operation_immutable')
+      and not tgisinternal and tgenabled <> 'D') <> 3 then
+    raise exception 'Gap fixture requires all three existing payment protections.';
+  end if;
+end $$;
+alter table public.service_requests drop column customer_id cascade;
+alter table public.customers drop column auth_user_id cascade;
+alter table public.jobs drop column quotation_id cascade;
+alter table public.document_items drop column original_unit_price cascade, drop column discount_rate cascade, drop column discount_amount cascade;
+alter table public.quotations drop column revision_history cascade;
+alter table public.invoices drop column revision_history cascade;
+commit;`
+      mustRunPsql(harnessDb, [], fixture, 'prepare staging-gap PostgreSQL fixture')
+      console.log('  staged actual missing-column shape with payment ledger protections intact')
+      mustRunPsql(
+        harnessDb,
+        ['-f', migrationPath({ repo: 'power-pilot', file: '20261218185659_reconcile_staging_schema_payment.sql' })],
+        undefined,
+        'reconcile staging-gap schema and payment compatibility',
+      )
+      console.log('  reconciled missing columns against pre-existing ledger and trigger state')
+      const payment = `
+begin;
+set local request.jwt.claims = '{"role":"service_role"}';
+set local role service_role;
+select public.bo_record_service_request_payment(
+ 'd9000000-0000-4000-8000-000000000020'::uuid,
+ 'd9000000-0000-4000-8000-000000000001'::uuid,
+ 125, current_date, 'cash', 'STAGE2-REHEARSAL', 'existing payment fixture');
+commit;`
+      mustRunPsql(harnessDb, [], payment, 'create existing ledger-backed payment fixture')
+    }
     const started = Date.now()
     mustRunPsql(
       harnessDb,
@@ -355,6 +417,54 @@ function applyMigrations(list) {
       `migration ${entry.repo}/${entry.file}`,
     )
     console.log(`  applied ${entry.repo}/${entry.file} (${Date.now() - started}ms)`)
+
+    if (entry.file === '20261222120000_reconcile_document_lifecycle.sql') {
+      mustRunPsql(
+        harnessDb,
+        [],
+        `begin;
+          set local request.headers='{"bo_access_token":"${'d9'.repeat(32)}"}';
+          set local request.jwt.claims='{"sub":"d9000000-0000-4000-8000-000000000011","role":"authenticated"}';
+          set local role authenticated;
+          select public.bo_claim_request('d9000000-0000-4000-8000-000000000001');
+          reset role;
+          update public.customers set auth_user_id='d9000000-0000-4000-8000-000000000011' where id='d9000000-0000-4000-8000-000000000002';
+          update public.service_requests set customer_id='d9000000-0000-4000-8000-000000000002' where id='d9000000-0000-4000-8000-000000000001';
+          update public.jobs set quotation_id='d9000000-0000-4000-8000-000000000003' where id='d9000000-0000-4000-8000-000000000004';
+          update public.document_items set original_unit_price=550,discount_rate=9.09,discount_amount=50 where id='d9000000-0000-4000-8000-000000000006';
+          update public.quotations set revision_history='[{"rehearsal":"preserve"}]'::jsonb where id='d9000000-0000-4000-8000-000000000003';
+          update public.invoices set revision_history='[{"rehearsal":"preserve"}]'::jsonb where id='d9000000-0000-4000-8000-000000000005';
+        commit;`,
+        'populate repaired ownership and document fields for idempotency fixture',
+      )
+      mustRunPsql(
+        harnessDb,
+        [],
+        `do $$ begin
+          if not exists (select 1 from public.service_requests where id='d9000000-0000-4000-8000-000000000001') then
+            raise exception 'Staging-gap reconciliation did not preserve the pre-existing booking row.';
+          end if;
+          if (select count(*) from pg_trigger where tgrelid='public.payment_history'::regclass
+              and tgname in ('bo_payment_history_enforce_operation_ledger','bo_payment_history_mark_operation_recorded','bo_payment_operation_immutable')
+              and not tgisinternal and tgenabled <> 'D') <> 3 then
+            raise exception 'Staging-gap reconciliation changed payment validation triggers.';
+          end if;
+          if not exists (select 1 from public.customers where id='d9000000-0000-4000-8000-000000000002' and auth_user_id='d9000000-0000-4000-8000-000000000011')
+             or not exists (select 1 from public.service_requests where id='d9000000-0000-4000-8000-000000000001' and customer_id='d9000000-0000-4000-8000-000000000002')
+             or not exists (select 1 from public.jobs where id='d9000000-0000-4000-8000-000000000004' and quotation_id='d9000000-0000-4000-8000-000000000003')
+             or not exists (select 1 from public.quotations where id='d9000000-0000-4000-8000-000000000003')
+             or not exists (select 1 from public.invoices where id='d9000000-0000-4000-8000-000000000005')
+             or not exists (select 1 from public.document_items where id='d9000000-0000-4000-8000-000000000006' and unit_price=500 and original_unit_price=550 and discount_rate=9.09 and discount_amount=50)
+             or not exists (select 1 from public.quotations where id='d9000000-0000-4000-8000-000000000003' and revision_history='[{"rehearsal":"preserve"}]'::jsonb)
+             or not exists (select 1 from public.invoices where id='d9000000-0000-4000-8000-000000000005' and revision_history='[{"rehearsal":"preserve"}]'::jsonb)
+             or not exists (select 1 from public.payment_history p join public.bo_payment_operation_ledger l on l.operation_id=p.operation_id and l.state='recorded' where p.service_request_id='d9000000-0000-4000-8000-000000000001') then
+            raise exception 'Staging-gap reconciliation failed to preserve ownership, document, or payment fixture data.';
+          end if;
+        end $$;`,
+        'staging-gap data and payment-protection verification',
+      )
+      console.log('  pre-existing booking preserved; payment ledger and all three triggers intact')
+    }
 
     if (entry.file === '20261221150000_payment_operation_idempotency.sql') {
       mustRunPsql(
@@ -725,25 +835,64 @@ async function main() {
   console.log('Applying migrations in dependency order...')
   applyMigrations(plannedMigrations)
   console.log(`Applied ${plannedMigrations.length} standard migrations successfully.`)
-
-  if (!stageMode && !options.applyOnly && !options.noTests) {
-    if (!existsSync(gatedPaymentRetirementPath)) {
-      throw new Error(`Release-gated payment retirement draft not found: ${gatedPaymentRetirementPath}`)
+  if (!stageMode) {
+    const reconciliationMigrations = [
+      { repo: 'power-pilot', file: '20261218185659_reconcile_staging_schema_payment.sql' },
+      { repo: 'customer', file: '20261222110000_reconcile_staging_booking_security.sql' },
+      { repo: 'power-pilot', file: '20261222120000_reconcile_document_lifecycle.sql' },
+      { repo: 'power-pilot', file: '20261222140000_reconcile_invoice_payment_state.sql' },
+      { repo: 'power-pilot', file: '20261222150000_job_status_history.sql' },
+      { repo: 'power-pilot', file: '20261222160000_link_quotations_to_existing_jobs.sql' },
+    ]
+    const snapshot = `
+create table public._stage2_reconciliation_snapshot(state jsonb not null);
+insert into public._stage2_reconciliation_snapshot(state)
+select jsonb_build_object(
+ 'booking',(select to_jsonb(r) from public.service_requests r where id='d9000000-0000-4000-8000-000000000001'),
+ 'customer',(select to_jsonb(c) from public.customers c where id='d9000000-0000-4000-8000-000000000002'),
+ 'job',(select to_jsonb(j) from public.jobs j where id='d9000000-0000-4000-8000-000000000004'),
+ 'quotation',(select to_jsonb(q) from public.quotations q where id='d9000000-0000-4000-8000-000000000003'),
+ 'invoice',(select to_jsonb(i) from public.invoices i where id='d9000000-0000-4000-8000-000000000005'),
+ 'items',(select coalesce(jsonb_agg(to_jsonb(d) order by d.id),'[]'::jsonb) from public.document_items d where d.id='d9000000-0000-4000-8000-000000000006'),
+ 'payments',(select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]'::jsonb) from public.payment_history p where p.service_request_id='d9000000-0000-4000-8000-000000000001'),
+ 'ledger',(select coalesce(jsonb_agg(to_jsonb(l) order by l.operation_id),'[]'::jsonb) from public.bo_payment_operation_ledger l where l.service_request_id='d9000000-0000-4000-8000-000000000001'),
+ 'payment_triggers',(select coalesce(jsonb_agg(jsonb_build_array(t.tgname,t.tgfoid::regprocedure::text,t.tgenabled,t.tgtype) order by t.tgname),'[]'::jsonb) from pg_trigger t where t.tgrelid='public.payment_history'::regclass and t.tgname in ('bo_payment_history_enforce_operation_ledger','bo_payment_history_mark_operation_recorded','bo_payment_operation_immutable') and not t.tgisinternal),
+ 'policies',(select coalesce(jsonb_agg(jsonb_build_array(p.tablename,p.policyname,p.roles,p.cmd,p.qual,p.with_check) order by p.tablename,p.policyname),'[]'::jsonb) from pg_policies p where p.schemaname='public' and p.tablename in ('service_requests','payment_history','bo_payment_operation_ledger')),
+ 'functions',(select coalesce(jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,p.prosrc,p.prosecdef,p.proconfig) order by p.oid::regprocedure::text),'[]'::jsonb) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('bo_record_service_request_payment','bo_enforce_payment_operation_ledger','bo_mark_payment_operation_recorded','bo_prevent_payment_operation_mutation','bo_force_service_request_ownership','bo_claim_request','bo_edge_claim_customer_request','bo_snapshot_document_revision','bo_invoice_quotation_job_link','bo_keep_approved_quotation_lifecycle','bo_check_quotation_job','bo_link_invoice_to_new_quotation_job','bo_copy_quotation_price_inputs')),
+ 'constraints',(select coalesce(jsonb_agg(jsonb_build_array(c.conrelid::regclass::text,c.conname,pg_get_constraintdef(c.oid),c.convalidated) order by c.conrelid::regclass::text,c.conname),'[]'::jsonb) from pg_constraint c where c.conname in ('service_requests_customer_id_fkey','customers_auth_user_id_fkey','jobs_quotation_id_fkey','bo_invoices_quotation_unique')),
+ 'grants',(select coalesce(jsonb_agg(jsonb_build_array(g.table_schema,g.table_name,g.grantee,g.privilege_type) order by g.table_schema,g.table_name,g.grantee,g.privilege_type),'[]'::jsonb) from information_schema.role_table_grants g where g.table_schema='public' and g.table_name in ('service_requests','customers','jobs','quotations','invoices','document_items','payment_history','bo_payment_operation_ledger'))
+);`
+    mustRunPsql(harnessDb, [], snapshot, 'snapshot reconciled staging-gap fixture state')
+    for (const entry of reconciliationMigrations) {
+      mustRunPsql(
+        harnessDb,
+        ['-f', migrationPath(entry)],
+        undefined,
+        `idempotent reapply ${entry.file}`,
+      )
     }
-    console.log('Applying release-gated payment retirement draft separately...')
-    mustRunPsql(
-      harnessDb,
-      ['-f', gatedPaymentRetirementPath],
-      undefined,
-      'explicit release-gated payment retirement rehearsal',
-    )
-    mustRunPsql(
-      harnessDb,
-      ['-f', gatedPaymentRetirementPath],
-      undefined,
-      'idempotent release-gated payment retirement draft reapply',
-    )
-    console.log('  gated retirement draft and reapply passed')
+    const compare = `do $$ declare current_state jsonb; expected_state jsonb; begin
+      select state into expected_state from public._stage2_reconciliation_snapshot;
+      select jsonb_build_object(
+       'booking',(select to_jsonb(r) from public.service_requests r where id='d9000000-0000-4000-8000-000000000001'),
+       'customer',(select to_jsonb(c) from public.customers c where id='d9000000-0000-4000-8000-000000000002'),
+       'job',(select to_jsonb(j) from public.jobs j where id='d9000000-0000-4000-8000-000000000004'),
+       'quotation',(select to_jsonb(q) from public.quotations q where id='d9000000-0000-4000-8000-000000000003'),
+       'invoice',(select to_jsonb(i) from public.invoices i where id='d9000000-0000-4000-8000-000000000005'),
+       'items',(select coalesce(jsonb_agg(to_jsonb(d) order by d.id),'[]'::jsonb) from public.document_items d where d.id='d9000000-0000-4000-8000-000000000006'),
+       'payments',(select coalesce(jsonb_agg(to_jsonb(p) order by p.id),'[]'::jsonb) from public.payment_history p where p.service_request_id='d9000000-0000-4000-8000-000000000001'),
+       'ledger',(select coalesce(jsonb_agg(to_jsonb(l) order by l.operation_id),'[]'::jsonb) from public.bo_payment_operation_ledger l where l.service_request_id='d9000000-0000-4000-8000-000000000001'),
+       'payment_triggers',(select coalesce(jsonb_agg(jsonb_build_array(t.tgname,t.tgfoid::regprocedure::text,t.tgenabled,t.tgtype) order by t.tgname),'[]'::jsonb) from pg_trigger t where t.tgrelid='public.payment_history'::regclass and t.tgname in ('bo_payment_history_enforce_operation_ledger','bo_payment_history_mark_operation_recorded','bo_payment_operation_immutable') and not t.tgisinternal),
+       'policies',(select coalesce(jsonb_agg(jsonb_build_array(p.tablename,p.policyname,p.roles,p.cmd,p.qual,p.with_check) order by p.tablename,p.policyname),'[]'::jsonb) from pg_policies p where p.schemaname='public' and p.tablename in ('service_requests','payment_history','bo_payment_operation_ledger')),
+       'functions',(select coalesce(jsonb_agg(jsonb_build_array(p.oid::regprocedure::text,p.prosrc,p.prosecdef,p.proconfig) order by p.oid::regprocedure::text),'[]'::jsonb) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('bo_record_service_request_payment','bo_enforce_payment_operation_ledger','bo_mark_payment_operation_recorded','bo_prevent_payment_operation_mutation','bo_force_service_request_ownership','bo_claim_request','bo_edge_claim_customer_request','bo_snapshot_document_revision','bo_invoice_quotation_job_link','bo_keep_approved_quotation_lifecycle','bo_check_quotation_job','bo_link_invoice_to_new_quotation_job','bo_copy_quotation_price_inputs')),
+       'constraints',(select coalesce(jsonb_agg(jsonb_build_array(c.conrelid::regclass::text,c.conname,pg_get_constraintdef(c.oid),c.convalidated) order by c.conrelid::regclass::text,c.conname),'[]'::jsonb) from pg_constraint c where c.conname in ('service_requests_customer_id_fkey','customers_auth_user_id_fkey','jobs_quotation_id_fkey','bo_invoices_quotation_unique')),
+       'grants',(select coalesce(jsonb_agg(jsonb_build_array(g.table_schema,g.table_name,g.grantee,g.privilege_type) order by g.table_schema,g.table_name,g.grantee,g.privilege_type),'[]'::jsonb) from information_schema.role_table_grants g where g.table_schema='public' and g.table_name in ('service_requests','customers','jobs','quotations','invoices','document_items','payment_history','bo_payment_operation_ledger'))
+      ) into current_state;
+      if current_state is distinct from expected_state then raise exception 'Same-state migration reapply changed fixture data or protected catalog state.'; end if;
+      drop table public._stage2_reconciliation_snapshot;
+    end $$;`
+    mustRunPsql(harnessDb, [], compare, 'verify same-state reconciliation idempotency')
+    console.log('  reconciliation and audit migrations reapplied on the same state; protected rows and catalog fingerprint unchanged')
   }
 
   if (options.applyOnly || options.noTests) return
@@ -776,16 +925,44 @@ async function main() {
   console.log('Running Power-Pilot SQL tests: payment-operation-idempotency.sql')
   await runSqlTestFile(paymentOperationTest)
 
-  const paymentRetirementTest = path.join(
+  const paymentCompatibilityTest = path.join(
     powerPilotDir,
     'tests',
-    'payment-retirement.sql',
+    'payment-legacy-compatibility.sql',
   )
-  if (!existsSync(paymentRetirementTest)) {
-    throw new Error(`Power-Pilot payment retirement SQL test not found: ${paymentRetirementTest}`)
+  if (!existsSync(paymentCompatibilityTest)) {
+    throw new Error(`Power-Pilot payment compatibility SQL test not found: ${paymentCompatibilityTest}`)
   }
-  console.log('Running Power-Pilot SQL tests: payment-retirement.sql')
-  await runSqlTestFile(paymentRetirementTest)
+  console.log('Running Power-Pilot SQL tests: payment-legacy-compatibility.sql')
+  await runSqlTestFile(paymentCompatibilityTest)
+
+  const technicianAvailabilityTest = path.join(
+    powerPilotDir,
+    'tests',
+    'technician-job-availability.sql',
+  )
+  if (!existsSync(technicianAvailabilityTest)) {
+    throw new Error(`Power-Pilot technician availability SQL test not found: ${technicianAvailabilityTest}`)
+  }
+  console.log('Running Power-Pilot SQL tests: technician-job-availability.sql')
+  await runSqlTestFile(technicianAvailabilityTest)
+
+  for (const file of [
+    'document-integrity.sql',
+    'document-workflow.sql',
+    'document-priced-workflow.sql',
+    'quotation-lifecycle.sql',
+    'invoice-payment-reconciliation.sql',
+    'job-status-history.sql',
+    'booking-to-payment-integration.sql',
+  ]) {
+    const documentTest = path.join(powerPilotDir, 'tests', file)
+    if (!existsSync(documentTest)) {
+      throw new Error(`Power-Pilot document lifecycle SQL test not found: ${documentTest}`)
+    }
+    console.log(`Running Power-Pilot SQL tests: ${file}`)
+    await runSqlTestFile(documentTest)
+  }
 
   if (!options.skipConcurrency) {
     console.log('Running real-database concurrency checks...')

@@ -1,0 +1,96 @@
+{
+  "projectRef": "lmvxwdienyzdkrghoumd",
+  "mode": "catalog_reconciliation_forward_only",
+  "state": "HOLD",
+  "reason": "No exact staging migration SQL was recovered. Execute only after a fresh per-file catalog preflight, verified recovery rehearsal, and approved staging release.",
+  "historicalRows": {
+    "count": 28,
+    "action": "leave_untouched",
+    "mappingState": "unresolved",
+    "mayMarkApplied": false,
+    "mayReplayOriginalSql": false
+  },
+  "excludedSupersededMigrations": [
+    "Customer-App:supabase/migrations/20261220200000",
+    "Customer-App:supabase/migrations/20261220300000"
+  ],
+  "steps": [
+    {
+      "order": 1,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261217190000_admin_request_contract_hardening.sql",
+      "sha256": "7FBBE64DF9332B0C23335EA958461B863E9AB8B52A20BBBEB83D8A08850FE4E9",
+      "preflight": "full request policy, grant and function fingerprint; stop on ambiguous request ownership"
+    },
+    {
+      "order": 2,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql",
+      "sha256": "4AB4D5F407C7DFB82B9077709B1F0559072BFAA2B824793910140141446F4475",
+      "preflight": "customer/request/job relationship, duplicate, orphan and ownership checks"
+    },
+    {
+      "order": 3,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261218185659_reconcile_staging_schema_payment.sql",
+      "sha256": "98D696B44220AE39CFA32D7CEEBDFBFB6F094566AB6B34DA629025F61D6AADAE",
+      "preflight": "payment ledger, RPC signatures, triggers, balances and duplicate operation checks"
+    },
+    {
+      "order": 4,
+      "repository": "Customer-App",
+      "file": "supabase/migrations/20261218190000_production_edge_api_prerequisites.sql",
+      "sha256": "7140BE07A3B53FE6FF5AB7E98F6FFFBB92C8002CA56653C69DE146591610FFA9",
+      "preflight": "exact Edge rate-limit, nonce and function privilege fingerprints"
+    },
+    {
+      "order": 5,
+      "repository": "Customer-App",
+      "file": "supabase/migrations/20261220190000_reconcile_direct_write_security.sql",
+      "sha256": "F229E2BCD8786BDC838016CA6B030D52B791F2E9C3AD7F54B82508671EF9E80C",
+      "preflight": "complete RLS policy, table/column grant, default privilege and Storage policy comparison"
+    },
+    {
+      "order": 6,
+      "repository": "Customer-App",
+      "file": "supabase/migrations/20261222110000_reconcile_staging_booking_security.sql",
+      "sha256": "2F39B726F0A571800C43B6CCA47AAC225C263677AAA871DC370F84F03AD4A484",
+      "preflight": "booking ownership, direct-write/delete policies, claim RPC and admin privilege assertions"
+    },
+    {
+      "order": 7,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261222120000_reconcile_document_lifecycle.sql",
+      "sha256": "70547467334E705735F8C61DFC0B865AFCF5F57D45435BC8B222B59E3F715951",
+      "preflight": "document RPC bodies, revisions, quote/job links, duplicate and amount mismatch checks"
+    },
+    {
+      "order": 8,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261222130000_sync_technician_job_availability.sql",
+      "sha256": "5BB0B6206B3295ACC452FA4D7D21A7DB7C5252969F95E6DC033FDF030C4442B8",
+      "preflight": "availability/status trigger fingerprints and conflicting assignment checks"
+    },
+    {
+      "order": 9,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261222140000_reconcile_invoice_payment_state.sql",
+      "sha256": "EC72683CE45F56345FF7EE39F79F69730F0D52BF1150A5209AFE564BA58B5BDC",
+      "preflight": "invoice/payment totals, overpayment, duplicate and mismatch checks"
+    },
+    {
+      "order": 10,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261222150000_job_status_history.sql",
+      "sha256": "022599A97D48029ABAC7AE69CF898240D596C1B1EC7137E1EDB9F72E220B5E8A",
+      "preflight": "status vocabulary, admin identity source and existing history relation checks"
+    },
+    {
+      "order": 11,
+      "repository": "Power Pilot",
+      "file": "supabase/migrations/20261222160000_link_quotations_to_existing_jobs.sql",
+      "sha256": "264BA3B6020964C96A696A3FDE46B23C1F57D0B5F58C72BEC4D5658AD3F37DD4",
+      "preflight": "quote/job/customer relationship, duplicate, orphan and mismatch checks"
+    }
+  ]
+}

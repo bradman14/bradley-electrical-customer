@@ -1,5 +1,5 @@
-import { createClient } from 'npm:@supabase/supabase-js@2'
-import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2/cors'
+import { createClient } from 'npm:@supabase/supabase-js@2.119.0'
+import { corsHeaders as sdkCorsHeaders } from 'npm:@supabase/supabase-js@2.119.0/cors'
 import {
   inspectProxyHeaders,
   sanitizeLegacyRequest,

@@ -26,11 +26,6 @@ begin
       select 1 from pg_constraint c
       where c.conrelid = to_regclass(format('public.%I', table_name))
         and c.contype in ('f', 'c') and not c.convalidated
-        -- Power Pilot deliberately adds this FK NOT VALID on a fresh install.
-        and not (c.conrelid = 'public.service_requests'::regclass
-          and c.conname = 'service_requests_customer_id_fkey' and c.contype = 'f')
-        and not (c.conrelid = 'public.jobs'::regclass
-          and c.conname = 'jobs_quotation_id_fkey' and c.contype = 'f')
         and not (c.conrelid = 'public.business_expenses'::regclass
           and c.conname = 'business_expenses_job_id_fkey' and c.contype = 'f')
     ) then
@@ -49,22 +44,23 @@ begin
     select 1 from pg_constraint c
     where c.conrelid = 'public.service_requests'::regclass
       and c.conname = 'service_requests_customer_id_fkey'
-      and c.contype = 'f' and not c.convalidated
+      and c.contype = 'f' and c.convalidated
       and pg_get_constraintdef(c.oid) =
-        'FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL NOT VALID'
+        'FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL'
   ) then
-    raise exception 'Expected fresh-install customer FK with ON DELETE SET NULL NOT VALID';
+    raise exception 'Expected validated customer FK with ON DELETE SET NULL';
   end if;
 
   for expected in select * from (values
     ('public.jobs', 'jobs_quotation_id_fkey',
-      'FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE SET NULL NOT VALID'),
+      'FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE SET NULL'),
     ('public.business_expenses', 'business_expenses_job_id_fkey',
       'FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE SET NULL NOT VALID')
   ) as v(tbl, name, definition) loop
     if not exists (
       select 1 from pg_constraint c where c.conrelid = to_regclass(expected.tbl)
-        and c.conname = expected.name and c.contype = 'f' and not c.convalidated
+        and c.conname = expected.name and c.contype = 'f'
+        and c.convalidated = (expected.tbl <> 'public.business_expenses')
         and pg_get_constraintdef(c.oid) = expected.definition
     ) then
       raise exception 'Unexpected fresh-install FK definition: %.%', expected.tbl, expected.name;

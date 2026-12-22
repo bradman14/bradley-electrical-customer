@@ -9,6 +9,7 @@ import { bookingHistoryState, bookingProgress, contactProfile, orderBookings } f
 import { getStoredRequest, getStoredToken } from '../lib/session'
 import { supabase } from '../lib/supabase'
 import { claimCustomerRecords, claimCustomerRequest, fetchCustomerAccount, fetchCustomerPortalData, type CustomerPortalData, type CustomerPortalDocument } from '../lib/customer-api'
+import { authRequestError } from '../lib/authRequest'
 
 type Profile = { name: string; phone: string; location: string }
 type RequestSummary = {
@@ -77,6 +78,12 @@ export function CustomerAccount({ go }: { go: (tab: string) => void }) {
     void supabase.auth.getSession().then(({ data }) => {
       if (active) {
         setUser(data.session?.user ?? null)
+        setAuthReady(true)
+      }
+    }).catch(() => {
+      if (active) {
+        setUser(null)
+        setAuthError('We could not check your sign-in status. Please try again.')
         setAuthReady(true)
       }
     })
@@ -237,17 +244,23 @@ const loadAccount = useCallback(async () => {
       return
     }
     setSendingLink(true)
-    const { error } = await supabase.auth.signInWithOtp({
-      email: normalized,
-      options: {
-        shouldCreateUser: true,
-        // Keep Supabase email confirmation links on the live customer app, not localhost.
-        emailRedirectTo: window.location.origin,
-      },
-    })
-    setSendingLink(false)
-    if (error) setAuthError(error.message)
-    else setCodeSent(true)
+    try {
+      const error = await authRequestError(
+        () => supabase.auth.signInWithOtp({
+          email: normalized,
+          options: {
+            shouldCreateUser: true,
+            // Keep Supabase email confirmation links on the live customer app, not localhost.
+            emailRedirectTo: window.location.origin,
+          },
+        }),
+        'We could not send a sign-in code. Check your connection and try again.',
+      )
+      if (error) setAuthError(error)
+      else setCodeSent(true)
+    } finally {
+      setSendingLink(false)
+    }
   }
 
   async function verifySignInCode() {
@@ -258,9 +271,15 @@ const loadAccount = useCallback(async () => {
       return
     }
     setSendingLink(true)
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'email' })
-    setSendingLink(false)
-    if (error) setAuthError(error.message)
+    try {
+      const error = await authRequestError(
+        () => supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'email' }),
+        'We could not verify that code. Check your connection and try again.',
+      )
+      if (error) setAuthError(error)
+    } finally {
+      setSendingLink(false)
+    }
   }
 
   async function signOut() {

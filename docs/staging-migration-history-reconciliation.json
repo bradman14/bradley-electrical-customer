@@ -1,0 +1,910 @@
+﻿{
+    "stagingProject":  "lmvxwdienyzdkrghoumd",
+    "capturedHistoryEvidence":  "Read-only Supabase list_migrations output captured before this local-only work; 28 rows.",
+    "reviewStatus":  "unresolved",
+    "entries":  [
+                    {
+                        "version":  "20261211080000",
+                        "name":  "create_customer_app_schema",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205082125_create_customer_app_schema.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "public.service_requests and customer-facing tables were present; full DDL equivalence not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205082125_create_customer_app_schema.sql",
+                                              "commit":  "fa6117ab490b6def31c7ae90c194640a02fddf69",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080001",
+                        "name":  "reference_default_and_storage_policy",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205082804_reference_default_and_storage_policy.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "service-photos bucket and private configuration were present; exact complete policy/default equivalence was not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080000"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205082804_reference_default_and_storage_policy.sql",
+                                              "commit":  "2fb74555640c73b217668fd60561b48f05b27121",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080002",
+                        "name":  "narrow_remaining_grants",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205082815_narrow_remaining_grants.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "RLS was enabled; a token DELETE policy remained and exact grant catalog was not fully reconciled.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080000"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205082815_narrow_remaining_grants.sql",
+                                              "commit":  "2fb74555640c73b217668fd60561b48f05b27121",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080003",
+                        "name":  "add_power_pilot_request_compat_columns",
+                        "localCandidate":  null,
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Several legacy aliases existed, but customer_id was missing; no exact candidate was proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080000"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  null,
+                                              "file":  null,
+                                              "commit":  null,
+                                              "sqlContentRecoverableFromGit":  false,
+                                              "role":  "no exact historical SQL file located in either repository refs, reflogs, reachable history, or inspected unreachable objects"
+                                          },
+                        "historicalSqlCandidateRecovered":  false,
+                        "originalSqlStatus":  "original SQL not recovered"
+                    },
+                    {
+                        "version":  "20261211080004",
+                        "name":  "connect_customer_app_to_power_pilot",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205085141_connect_customer_app_to_power_pilot.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Booking tables and aliases existed; schema and trigger definitions were not fully fingerprinted.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080003"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205085141_connect_customer_app_to_power_pilot.sql",
+                                              "commit":  "6680cc92ea183370792366c8fd05fe3cced74ee0",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080005",
+                        "name":  "add_power_pilot_admin_tables",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205120000_add_power_pilot_admin_tables.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Admin tables including customers, jobs, quotations, invoices, and inventory were present; full DDL equivalence not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080000"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205120000_add_power_pilot_admin_tables.sql",
+                                              "commit":  "c5b74484663bfc481412c1f2bcf835f69e6775ca",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080006",
+                        "name":  "sync_customers_from_service_requests",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205085535_sync_customers_from_service_requests.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Customer-sync trigger/function was observed; exact SQL equivalence was not proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205085535_sync_customers_from_service_requests.sql",
+                                              "commit":  "6bca6c2fa633d88a58469a0ae74657cd3024ceda",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080007",
+                        "name":  "harden_service_request_trigger",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205090048_harden_service_request_trigger.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Service-request compatibility triggers existed; complete trigger/function definitions were not all compared.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080004"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205090048_harden_service_request_trigger.sql",
+                                              "commit":  "f195be40f5d4abb77d2f2d120b98f6742a9f120c",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080008",
+                        "name":  "default_customer_request_credentials",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261205090509_default_customer_request_credentials.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "reference and access_token defaults were visible in catalog output; full migration equivalence not proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080004"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261205090509_default_customer_request_credentials.sql",
+                                              "commit":  "a051cd3650acdcaf3e4fa2a74d60feb4454e9739",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080009",
+                        "name":  "create_finance_baseline",
+                        "localCandidate":  null,
+                        "schemaStatus":  "present",
+                        "evidence":  "Finance tables and payment_history were present; no matching checkpointed migration was proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  null,
+                                              "file":  null,
+                                              "commit":  null,
+                                              "sqlContentRecoverableFromGit":  false,
+                                              "role":  "no exact historical SQL file located in either repository refs, reflogs, reachable history, or inspected unreachable objects"
+                                          },
+                        "historicalSqlCandidateRecovered":  false,
+                        "originalSqlStatus":  "original SQL not recovered"
+                    },
+                    {
+                        "version":  "20261211080010",
+                        "name":  "atomic_inventory_movements",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205130000_atomic_inventory_movements.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Inventory tables were present; RPC body and grants were not fingerprinted against this migration.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205130000_atomic_inventory_movements.sql",
+                                              "commit":  "8925ee8c761e02804f7ea18ac570fb2a82e3e3b5",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080011",
+                        "name":  "atomic_service_request_payments",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205140000_atomic_service_request_payments.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Six-argument and seven-argument RPCs existed, but the legacy overload was not the verified wrapper.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205140000_atomic_service_request_payments.sql",
+                                              "commit":  "6d85d74778eba6686a084f0c459ce7af71bc8930",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080012",
+                        "name":  "atomic_document_save",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205150000_atomic_document_save.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Document tables existed; exact save-function implementation equivalence was not fingerprinted.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205150000_atomic_document_save.sql",
+                                              "commit":  "19dc5c2d5ac28bc9240d4f03f9612f9a25edae6b",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080013",
+                        "name":  "atomic_inventory_item_creation",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205160000_atomic_inventory_item_creation.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Inventory tables existed; RPC body/grants equivalence was not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080010"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205160000_atomic_inventory_item_creation.sql",
+                                              "commit":  "ea9b9f66d4999c23e016c259f4ed2ee03a869662",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080014",
+                        "name":  "atomic_job_creation",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205170000_atomic_job_creation.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Jobs existed; jobs.quotation_id was missing.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205170000_atomic_job_creation.sql",
+                                              "commit":  "e884b346c9dd38b5155a14d254ebd48a05eb6fa9",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080015",
+                        "name":  "add_missing_foreign_key_indexes",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205210000_add_missing_foreign_key_indexes.sql"
+                                           },
+                        "schemaStatus":  "unresolved",
+                        "evidence":  "A complete index inventory was not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205210000_add_missing_foreign_key_indexes.sql",
+                                              "commit":  "2cf3951b2587cfda0d86a757f6c0306eb5423d24",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080016",
+                        "name":  "optimize_rls_policy_initplans",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261205211000_optimize_rls_policy_initplans.sql"
+                                           },
+                        "schemaStatus":  "unresolved",
+                        "evidence":  "Policy definitions were partly captured, but this migration\u0027s complete effect was not verified.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261205211000_optimize_rls_policy_initplans.sql",
+                                              "commit":  "ef27186cd238899e337274ec6a1c16e2b72ef74b",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080017",
+                        "name":  "atomic_quote_conversion",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261207213428_atomic_quote_conversion.sql"
+                                           },
+                        "schemaStatus":  "unresolved",
+                        "evidence":  "Conversion function and uniqueness effects were not fully fingerprinted.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080012"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261207213428_atomic_quote_conversion.sql",
+                                              "commit":  "58948a811765191e27677c748d8f62e509917ef1",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080018",
+                        "name":  "sync_job_request_finance",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261208120000_sync_job_request_finance.sql"
+                                           },
+                        "schemaStatus":  "unresolved",
+                        "evidence":  "No exact candidate or function-definition comparison was captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080014"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261208120000_sync_job_request_finance.sql",
+                                              "commit":  "daa08b00937739870597ada3b3595ebb4131c2f8",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080019",
+                        "name":  "atomic_photo_path_append",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261208130000_atomic_photo_path_append.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Photo append RPC was in the local contract and deployed Edge used photo append; live function definition was not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080000"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261208130000_atomic_photo_path_append.sql",
+                                              "commit":  "4a4c3bc290ad47b498317d0b615c1aa27d16e1d2",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080020",
+                        "name":  "require_turnstile_for_public_requests",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261208140000_require_turnstile_for_public_requests.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Turnstile behavior was represented in local code; exact DB RPC definition was not fully compared.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080019"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261208140000_require_turnstile_for_public_requests.sql",
+                                              "commit":  "e63145f251d32a6a619db7c0aaa96961f51f1749",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "pre-staging historical candidate; staging mapping remains unverified"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "historical candidate SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080021",
+                        "name":  "add_edge_api_rate_limits",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261218190000_production_edge_api_prerequisites.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Private rate-limit table/function names were used by local code; complete live definitions were not captured.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080019"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261218190000_production_edge_api_prerequisites.sql",
+                                              "commit":  "3e28a4b60d88890c0ff7f88fe61e01a50b9b42ab",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "later implementation or reconciliation candidate; cannot be the original by recorded history"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "later implementation/reconciliation SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080022",
+                        "name":  "payment_operation_idempotency",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261221150000_payment_operation_idempotency.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Ledger and three triggers were present; legacy RPC differed from the checked-in wrapper.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080011"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261221150000_payment_operation_idempotency.sql",
+                                              "commit":  "d6603c502b55a12a1e6953811433ad5711885dd8",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "later implementation or reconciliation candidate; cannot be the original by recorded history"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "later implementation/reconciliation SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261211080023",
+                        "name":  "secure_job_finance_sync_trigger",
+                        "localCandidate":  null,
+                        "schemaStatus":  "unresolved",
+                        "evidence":  "Trigger/function binding and body were not captured; no exact candidate proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080018"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  null,
+                                              "file":  null,
+                                              "commit":  null,
+                                              "sqlContentRecoverableFromGit":  false,
+                                              "role":  "no exact historical SQL file located in either repository refs, reflogs, reachable history, or inspected unreachable objects"
+                                          },
+                        "historicalSqlCandidateRecovered":  false,
+                        "originalSqlStatus":  "original SQL not recovered"
+                    },
+                    {
+                        "version":  "20261211080024",
+                        "name":  "admin_read_service_photos",
+                        "localCandidate":  {
+                                               "repository":  "Power Pilot",
+                                               "file":  "supabase/migrations/20261217190000_admin_request_contract_hardening.sql"
+                                           },
+                        "schemaStatus":  "present",
+                        "evidence":  "Administrator Storage read policy existed, but exact policy/body equivalence was not proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080005"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Power Pilot",
+                                              "file":  "supabase/migrations/20261217190000_admin_request_contract_hardening.sql",
+                                              "commit":  "281a16547f3d4dd9e1428d8f581e6adb8af5a8fc",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "later implementation or reconciliation candidate; cannot be the original by recorded history"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "later implementation/reconciliation SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261216120335",
+                        "name":  "harden_set_updated_at_search_path",
+                        "localCandidate":  null,
+                        "schemaStatus":  "present",
+                        "evidence":  "set_updated_at had empty search_path in inspected definition; exact migration correspondence was not proven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  null,
+                                              "file":  null,
+                                              "commit":  null,
+                                              "sqlContentRecoverableFromGit":  false,
+                                              "role":  "no exact historical SQL file located in either repository refs, reflogs, reachable history, or inspected unreachable objects"
+                                          },
+                        "historicalSqlCandidateRecovered":  false,
+                        "originalSqlStatus":  "original SQL not recovered"
+                    },
+                    {
+                        "version":  "20261218184415",
+                        "name":  "revoke_elevated_public_table_privileges",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261220190000_reconcile_direct_write_security.sql"
+                                           },
+                        "schemaStatus":  "partially_present",
+                        "evidence":  "Most direct writes appeared revoked, but obsolete token DELETE policy remained.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261211080002"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261220190000_reconcile_direct_write_security.sql",
+                                              "commit":  "be84d8f08cc818528c00f085fa682c4b9a6dceee",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "later implementation or reconciliation candidate; cannot be the original by recorded history"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "later implementation/reconciliation SQL recovered; staging original/body not provable"
+                    },
+                    {
+                        "version":  "20261218185658",
+                        "name":  "revoke_postgres_default_public_table_privileges",
+                        "localCandidate":  {
+                                               "repository":  "Customer-App",
+                                               "file":  "supabase/migrations/20261220190000_reconcile_direct_write_security.sql"
+                                           },
+                        "schemaStatus":  "unresolved",
+                        "evidence":  "Default privilege catalog was not captured; exact correspondence is unproven.",
+                        "mappingStatus":  "unresolved",
+                        "execution":  "hold",
+                        "dependencies":  [
+                                             "20261218184415"
+                                         ],
+                        "exactOriginalSqlRecovered":  false,
+                        "exactStagingSqlAvailable":  false,
+                        "stagingEffectMatch":  "unproven; the local capture has no complete SQL/body/index/policy/privilege fingerprint for this entry",
+                        "gitProvenance":  {
+                                              "repository":  "Customer-App",
+                                              "file":  "supabase/migrations/20261220190000_reconcile_direct_write_security.sql",
+                                              "commit":  "be84d8f08cc818528c00f085fa682c4b9a6dceee",
+                                              "sqlContentRecoverableFromGit":  true,
+                                              "role":  "later implementation or reconciliation candidate; cannot be the original by recorded history"
+                                          },
+                        "historicalSqlCandidateRecovered":  true,
+                        "originalSqlStatus":  "later implementation/reconciliation SQL recovered; staging original/body not provable"
+                    }
+                ],
+    "requiredLocalPrerequisites":  [
+                                       {
+                                           "id":  "Power Pilot:supabase/migrations/20261217190000_admin_request_contract_hardening.sql",
+                                           "reason":  "Customer-App reconciliation explicitly requires the administrator request contract and its policy/grant baseline.",
+                                           "status":  "local_sql_recovered_staging_equivalence_unverified",
+                                           "gitProvenance":  {
+                                                                 "repository":  "Power Pilot",
+                                                                 "commit":  "281a16547f3d4dd9e1428d8f581e6adb8af5a8fc",
+                                                                 "file":  "supabase/migrations/20261217190000_admin_request_contract_hardening.sql",
+                                                                 "sqlContentRecoverableFromGit":  true,
+                                                                 "stagingEquivalent":  false
+                                                             },
+                                           "functionalityPresentInLocalGit":  true,
+                                           "stagingFunctionalityVerified":  false
+                                       },
+                                       {
+                                           "id":  "Power Pilot:supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql",
+                                           "reason":  "Creates portal/claim prerequisites; checkpointed Customer-App reconciliation has explicit guards for its functions.",
+                                           "status":  "local_sql_recovered_staging_equivalence_unverified",
+                                           "gitProvenance":  {
+                                                                 "repository":  "Power Pilot",
+                                                                 "commit":  "f0a0c31168e096aefb4df47e2be5dd02cbf46f15",
+                                                                 "file":  "supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql",
+                                                                 "sqlContentRecoverableFromGit":  true,
+                                                                 "stagingEquivalent":  false
+                                                             },
+                                           "functionalityPresentInLocalGit":  true,
+                                           "stagingFunctionalityVerified":  false
+                                       },
+                                       {
+                                           "id":  "Power Pilot:supabase/migrations/20261205150000_atomic_document_save.sql",
+                                           "reason":  "Document reconciliation requires bo_save_document to exist with the checkpointed contract.",
+                                           "status":  "local_sql_recovered_staging_equivalence_unverified",
+                                           "gitProvenance":  {
+                                                                 "repository":  "Power Pilot",
+                                                                 "commit":  "19dc5c2d5ac28bc9240d4f03f9612f9a25edae6b",
+                                                                 "file":  "supabase/migrations/20261205150000_atomic_document_save.sql",
+                                                                 "sqlContentRecoverableFromGit":  true,
+                                                                 "stagingEquivalent":  false
+                                                             },
+                                           "functionalityPresentInLocalGit":  true,
+                                           "stagingFunctionalityVerified":  false
+                                       },
+                                       {
+                                           "id":  "Power Pilot:supabase/migrations/20261207213428_atomic_quote_conversion.sql",
+                                           "reason":  "Document reconciliation requires bo_convert_quotation; exact staging equivalent was not proven.",
+                                           "status":  "local_sql_recovered_staging_equivalence_unverified",
+                                           "gitProvenance":  {
+                                                                 "repository":  "Power Pilot",
+                                                                 "commit":  "58948a811765191e27677c748d8f62e509917ef1",
+                                                                 "file":  "supabase/migrations/20261207213428_atomic_quote_conversion.sql",
+                                                                 "sqlContentRecoverableFromGit":  true,
+                                                                 "stagingEquivalent":  false
+                                                             },
+                                           "functionalityPresentInLocalGit":  true,
+                                           "stagingFunctionalityVerified":  false
+                                       }
+                                   ],
+    "reconciliationMigrations":  [
+                                     {
+                                         "repository":  "Power Pilot",
+                                         "file":  "supabase/migrations/20261218185659_reconcile_staging_schema_payment.sql",
+                                         "dependsOn":  [
+                                                           "Power Pilot:supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql"
+                                                       ]
+                                     },
+                                     {
+                                         "repository":  "Customer-App",
+                                         "file":  "supabase/migrations/20261222110000_reconcile_staging_booking_security.sql",
+                                         "dependsOn":  [
+                                                           "Power Pilot:supabase/migrations/20261218185659_reconcile_staging_schema_payment.sql",
+                                                           "Power Pilot:supabase/migrations/20261217190000_admin_request_contract_hardening.sql",
+                                                           "Power Pilot:supabase/migrations/20261218090000_customer_portal_and_booking_integrity.sql"
+                                                       ]
+                                     },
+                                     {
+                                         "repository":  "Power Pilot",
+                                         "file":  "supabase/migrations/20261222120000_reconcile_document_lifecycle.sql",
+                                         "dependsOn":  [
+                                                           "Power Pilot:supabase/migrations/20261218185659_reconcile_staging_schema_payment.sql",
+                                                           "Power Pilot:supabase/migrations/20261205150000_atomic_document_save.sql",
+                                                           "Power Pilot:supabase/migrations/20261207213428_atomic_quote_conversion.sql"
+                                                       ]
+                                     }
+                                 ],
+    "localHistoryInvestigation":  {
+                                      "repositories":  [
+                                                           "bradley-electrical-customer",
+                                                           "bo-power-pilot"
+                                                       ],
+                                      "refsInspected":  [
+                                                            "all local branches",
+                                                            "all remote-tracking branches",
+                                                            "all local tags",
+                                                            "complete --all commit history",
+                                                            "reflogs",
+                                                            "unreachable objects via git fsck"
+                                                        ],
+                                      "exactOriginalSqlFilesRecovered":  0,
+                                      "confidentStagingMappings":  0,
+                                      "exactStagingSqlBodiesAvailable":  0,
+                                      "missingOriginalSqlVersions":  [
+                                                                         "20261211080000",
+                                                                         "20261211080001",
+                                                                         "20261211080002",
+                                                                         "20261211080003",
+                                                                         "20261211080004",
+                                                                         "20261211080005",
+                                                                         "20261211080006",
+                                                                         "20261211080007",
+                                                                         "20261211080008",
+                                                                         "20261211080009",
+                                                                         "20261211080010",
+                                                                         "20261211080011",
+                                                                         "20261211080012",
+                                                                         "20261211080013",
+                                                                         "20261211080014",
+                                                                         "20261211080015",
+                                                                         "20261211080016",
+                                                                         "20261211080017",
+                                                                         "20261211080018",
+                                                                         "20261211080019",
+                                                                         "20261211080020",
+                                                                         "20261211080021",
+                                                                         "20261211080022",
+                                                                         "20261211080023",
+                                                                         "20261211080024",
+                                                                         "20261216120335",
+                                                                         "20261218184415",
+                                                                         "20261218185658"
+                                                                     ],
+                                      "exactStagingSequenceEstablished":  false,
+                                      "reason":  "Git preserves 19 pre-staging candidate SQL files and five later implementation/reconciliation candidates. The exact staging SQL bodies are not present in local artifacts. The candidates cannot be shown to match staging because complete staging routine, index, policy, and privilege definitions were not captured. All mappings and execution remain on HOLD.",
+                                      "historicalSqlCandidateFilesRecovered":  24,
+                                      "noHistoricalSqlCandidateVersions":  [
+                                                                               "20261211080003",
+                                                                               "20261211080009",
+                                                                               "20261211080023",
+                                                                               "20261216120335"
+                                                                           ],
+                                      "preStagingCandidateFilesRecovered":  19,
+                                      "versionsWithOnlyLaterCandidate":  [
+                                                                             "20261211080021",
+                                                                             "20261211080022",
+                                                                             "20261211080024",
+                                                                             "20261218184415",
+                                                                             "20261218185658"
+                                                                         ],
+                                      "versionsWithNoHistoricalCandidate":  [
+                                                                                "20261211080003",
+                                                                                "20261211080009",
+                                                                                "20261211080023",
+                                                                                "20261216120335"
+                                                                            ],
+                                      "unreachableObjectReview":  {
+                                                                      "customerRepo":  "Unreachable blobs and trees inspected. Trees contained previously deleted/moved copies of the already catalogued Customer-App migrations under migrations/ and supabase/migrations/. Remaining blobs were Edge Function/UI source, staging project metadata, an empty blob, or a UUID; no additional staging migration SQL was recovered.",
+                                                                      "powerPilotRepo":  "The sole unreachable blob contained only a UUID; no migration SQL was recovered."
+                                                                  }
+                                  }
+}

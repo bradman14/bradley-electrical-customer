@@ -24,6 +24,7 @@ android/capacitor-cordova-android-plugins/
 ios/
 
 # Android release signing credentials and build outputs
+debug-builds/
 *.apk
 *.aab
 *.jks
@@ -38,6 +39,11 @@ android/**/google-services.json
 !.env.example
 server/.env
 server/.env.*
+
+# Local Supabase CLI state and saved source snapshots
+supabase/.temp/
+*.before-sync
+*.pre-legacy-cleanup
 
 # Editor directories and files
 .vscode/*
