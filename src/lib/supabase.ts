@@ -25,7 +25,13 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 // customer is signed in. The database RLS policies validate bo_access_token.
 export const customerAccess = createClient(supabaseUrl, supabaseAnonKey, {
   global: { fetch: tokenAwareFetch },
-  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+    // Keep this non-session client isolated from the signed-in client's GoTrue instance.
+    storageKey: 'bo-customer-access-auth',
+  },
 })
 
 export const SERVICE_PHOTOS_BUCKET = 'service-photos'

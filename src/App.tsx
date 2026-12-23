@@ -96,6 +96,7 @@ export default function App() {
         }
         return
       } catch {
+        setInstallPrompt(null)
         // If the browser cannot show its install prompt, display manual steps.
       }
     }

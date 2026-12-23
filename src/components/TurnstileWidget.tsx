@@ -50,27 +50,34 @@ export function TurnstileWidget({
         return
       }
       scheduled = true
-      turnstile.ready(() => {
-        if (cancelled || !containerRef.current || widgetId) return
-        try {
-          widgetId = turnstile.render(containerRef.current, {
-            sitekey,
-            action,
-            callback: (token) => {
-              setLoadError(false)
-              onToken(token)
-            },
-            'error-callback': () => {
-              onToken(null)
-              setLoadError(true)
-            },
-            'expired-callback': () => onToken(null),
-          })
-        } catch {
-          onToken(null)
-          setLoadError(true)
-        }
-      })
+      try {
+        turnstile.ready(() => {
+          if (cancelled || !containerRef.current || widgetId) return
+          try {
+            widgetId = turnstile.render(containerRef.current, {
+              sitekey,
+              action,
+              callback: (token) => {
+                setLoadError(false)
+                onToken(token)
+              },
+              'error-callback': () => {
+                onToken(null)
+                setLoadError(true)
+              },
+              'expired-callback': () => onToken(null),
+            })
+          } catch {
+            onToken(null)
+            setLoadError(true)
+          }
+        })
+      } catch {
+        // Keep a third-party initialization failure inside the widget instead
+        // of letting it crash the Booking screen.
+        onToken(null)
+        setLoadError(true)
+      }
     }
 
     if (!sitekey) {
