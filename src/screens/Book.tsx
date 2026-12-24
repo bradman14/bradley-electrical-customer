@@ -11,6 +11,13 @@ import {
 } from '../lib/session'
 import { createCustomerServiceRequest } from '../lib/customer-api'
 import { prepareBookingFields, submitBookingRequest } from '../lib/booking'
+import {
+  BookingDraftSession,
+  bookingDraftPersistence,
+  hasMeaningfulBookingDraftFields,
+  selectBookingPhotos,
+  type BookingDraftFields,
+} from '../lib/booking-draft'
 import { TurnstileWidget } from '../components/TurnstileWidget'
 
 type Submitted = {
@@ -23,35 +30,102 @@ export function Book({ go }: { go: (tab: string) => void }) {
   const [step, setStep] = useState<'form' | 'confirm'>('form')
   const [submitted, setSubmitted] = useState<Submitted | null>(null)
 
-  const [name, setName] = useState(() => getSavedCustomerProfile().name)
-  const [phone, setPhone] = useState(() => getSavedCustomerProfile().phone)
-  const [service, setService] = useState(() => {
-    const selected = getSelectedService()
-    return selected && SERVICES.some((item) => item.name === selected)
-      ? selected
-      : SERVICES[0].name
-  })
-  const [propertyType, setPropertyType] = useState(PROPERTY_TYPES[0])
-  const [location, setLocation] = useState(() => getSavedCustomerProfile().location)
-  const [landmark, setLandmark] = useState('')
-  const [appointmentDate, setAppointmentDate] = useState('')
-  const [appointmentTime, setAppointmentTime] = useState('')
-  const [description, setDescription] = useState('')
+  const [selectedServiceOnMount] = useState(() => getSelectedService())
+  const [initialForm] = useState(() => getInitialBookingForm(selectedServiceOnMount))
+  const [form, setForm] = useState<BookingDraftFields>(initialForm)
+  const formRef = useRef(form)
+  const [session] = useState(() => new BookingDraftSession({
+    persistence: bookingDraftPersistence,
+    baseline: initialForm,
+  }))
+  const [hydrating, setHydrating] = useState(true)
+  const hydratingRef = useRef(true)
+  const mountedRef = useRef(true)
+  const savingRef = useRef(false)
+  const gpsPendingRef = useRef(false)
+  const gpsRequestIdRef = useRef(0)
   const [photoUrls, setPhotoUrls] = useState<string[]>([])
-  const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null)
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'loading' | 'granted' | 'denied'>('idle')
   const [photos, setPhotos] = useState<File[]>([])
+  const photosRef = useRef<File[]>([])
+  const [draftPresent, setDraftPresent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [bookingTurnstileToken, setBookingTurnstileToken] = useState<string | null>(null)
   const [photoTurnstileToken, setPhotoTurnstileToken] = useState<string | null>(null)
   const [challengeKey, setChallengeKey] = useState(0)
-  const cameraRef = useRef<HTMLInputElement>(null)
-  const galleryRef = useRef<HTMLInputElement>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    consumeSelectedService()
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      gpsRequestIdRef.current += 1
+      gpsPendingRef.current = false
+    }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    consumeSelectedService()
+
+    void session.hydrate()
+      .then((restored) => {
+        if (!active) return
+        if (restored) {
+          const restoredService = SERVICES.some((item) => item.name === restored.fields.service)
+            ? restored.fields.service
+            : SERVICES[0].name
+          const service = selectedServiceOnMount && SERVICES.some((item) => item.name === selectedServiceOnMount)
+            ? selectedServiceOnMount
+            : restoredService
+          const propertyType = PROPERTY_TYPES.includes(restored.fields.propertyType)
+            ? restored.fields.propertyType
+            : PROPERTY_TYPES[0]
+          const nextForm: BookingDraftFields = {
+            ...restored.fields,
+            service,
+            propertyType,
+          }
+          const normalizedChanged = service !== restored.fields.service || propertyType !== restored.fields.propertyType
+          const hasVisibleDraft = hasMeaningfulBookingDraftFields(nextForm, initialForm) || restored.photos.length > 0
+          const keepUnavailablePhotos = restored.hasPhotos && restored.photoLoadFailed
+
+          if (!hasVisibleDraft && !keepUnavailablePhotos) {
+            // A stored draft that merges to untouched defaults is empty and must not remain persisted.
+            session.saveFields(nextForm, false)
+            formRef.current = nextForm
+            setForm(nextForm)
+            photosRef.current = []
+            setPhotos([])
+            setGpsStatus('idle')
+            setDraftPresent(false)
+          } else {
+            if (normalizedChanged) {
+              session.saveFields(nextForm, restored.photos.length > 0 || keepUnavailablePhotos)
+            }
+            formRef.current = nextForm
+            setForm(nextForm)
+            photosRef.current = restored.photos
+            setPhotos(restored.photos)
+            setGpsStatus(nextForm.gps ? 'granted' : 'idle')
+            setDraftPresent(hasVisibleDraft)
+          }
+        }
+        hydratingRef.current = false
+        setHydrating(false)
+      })
+      .catch((restoreError) => {
+        if (!active) return
+        console.warn('Saved booking draft could not be restored.', restoreError)
+        hydratingRef.current = false
+        setHydrating(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [initialForm, selectedServiceOnMount, session])
 
   useEffect(() => {
     const urls = photos.map((file) => URL.createObjectURL(file))
@@ -59,64 +133,153 @@ export function Book({ go }: { go: (tab: string) => void }) {
     return () => urls.forEach((url) => URL.revokeObjectURL(url))
   }, [photos])
 
+  function refreshDraftPresent(nextForm: BookingDraftFields, nextPhotos: readonly File[]) {
+    setDraftPresent(hasMeaningfulBookingDraftFields(nextForm, initialForm) || nextPhotos.length > 0)
+  }
+
+  function updateForm(patch: Partial<BookingDraftFields>) {
+    if (hydratingRef.current || savingRef.current) return
+    const nextForm = { ...formRef.current, ...patch }
+    if (!session.saveFields(nextForm, photosRef.current.length > 0)) return
+    formRef.current = nextForm
+    setForm(nextForm)
+    refreshDraftPresent(nextForm, photosRef.current)
+  }
+
+  function commitPhotos(nextPhotos: File[]) {
+    if (hydratingRef.current || savingRef.current) return
+    const limited = nextPhotos.slice(0, 5)
+    if (!session.savePhotos(formRef.current, limited)) return
+    photosRef.current = limited
+    setPhotos(limited)
+    refreshDraftPresent(formRef.current, limited)
+  }
+
   function addPhotos(event: React.ChangeEvent<HTMLInputElement>) {
-    const selected = Array.from(event.target.files ?? [])
-    const allowed = selected.filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type.toLowerCase()) && file.size > 0 && file.size <= 5 * 1024 * 1024)
-    const remaining = Math.max(0, 5 - photos.length)
-    const accepted = allowed.slice(0, remaining)
-    const messages: string[] = []
+    const input = event.target
+    if (hydratingRef.current || savingRef.current) {
+      input.value = ''
+      return
+    }
+    const selected = Array.from(input.files ?? [])
+    const result = selectBookingPhotos(selected, photosRef.current.length)
 
-    if (selected.length !== allowed.length) messages.push('Only JPEG, PNG or WebP photos up to 5 MB each can be attached.')
-    if (allowed.length > remaining) messages.push('You can attach up to 5 photos. Remove a photo to add another.')
-    if (remaining === 0 && selected.length > 0) messages.push('You have reached the 5-photo limit.')
-
-    if (accepted.length) setPhotos((current) => [...current, ...accepted].slice(0, 5))
-    setError(messages.length ? messages.join(' ') : null)
+    if (result.accepted.length) {
+      commitPhotos([...photosRef.current, ...result.accepted])
+    }
+    setError(result.error)
 
     // Allow selecting the same photo again if the customer removes/retries.
-    event.target.value = ''
+    input.value = ''
+  }
+
+  function removePhoto(index: number) {
+    if (hydratingRef.current || savingRef.current) return
+    commitPhotos(photosRef.current.filter((_, photoIndex) => photoIndex !== index))
+  }
+
+  function discardDraft() {
+    if (hydratingRef.current || savingRef.current) return
+    gpsRequestIdRef.current += 1
+    gpsPendingRef.current = false
+    const initial = initialForm
+    formRef.current = initial
+    setForm(initial)
+    photosRef.current = []
+    setPhotos([])
+    setGpsStatus('idle')
+    setDraftPresent(false)
+    setError(null)
+    setBookingTurnstileToken(null)
+    setPhotoTurnstileToken(null)
+    setChallengeKey((key) => key + 1)
+
+    session.discard().catch((discardError) => {
+      console.warn('Booking draft could not be cleared from this device.', discardError)
+    })
+  }
+
+  function clearPersistedDraft(generation: string | null) {
+    void session.clearAfterSubmission(generation)
+      .then((cleared) => {
+        if (cleared && mountedRef.current) setDraftPresent(false)
+      })
+      .catch((clearError) => {
+        console.warn('Completed booking draft could not be cleared from this device.', clearError)
+      })
   }
 
   function requestGps() {
+    if (hydratingRef.current || savingRef.current) return
+    const nextForm = session.beginGpsRequest(formRef.current, photosRef.current.length > 0)
+    if (!nextForm) return
+    formRef.current = nextForm
+    setForm(nextForm)
+    refreshDraftPresent(nextForm, photosRef.current)
+
+    const requestId = ++gpsRequestIdRef.current
     if (!('geolocation' in navigator)) {
+      gpsPendingRef.current = false
       setGpsStatus('denied')
       return
     }
+    gpsPendingRef.current = true
     setGpsStatus('loading')
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setGps({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        if (!mountedRef.current || requestId !== gpsRequestIdRef.current) return
+        gpsPendingRef.current = false
+        const grantedForm: BookingDraftFields = {
+          ...formRef.current,
+          gps: { lat: pos.coords.latitude, lng: pos.coords.longitude },
+        }
+        if (!session.saveFields(grantedForm, photosRef.current.length > 0)) return
+        formRef.current = grantedForm
+        setForm(grantedForm)
         setGpsStatus('granted')
+        refreshDraftPresent(grantedForm, photosRef.current)
       },
-      () => setGpsStatus('denied'),
+      () => {
+        if (!mountedRef.current || requestId !== gpsRequestIdRef.current) return
+        gpsPendingRef.current = false
+        // Coordinates were removed when the new request started, so none are left stale.
+        setGpsStatus('denied')
+      },
       { enableHighAccuracy: true, timeout: 10000 }
     )
   }
 
   async function submit() {
+    if (hydratingRef.current || savingRef.current || session.isHydrating()) return
+    if (gpsPendingRef.current) {
+      setError('Please wait for your location request to finish before submitting.')
+      return
+    }
     setError(null)
+    const currentForm = formRef.current
+    const currentPhotos = photosRef.current
     const prepared = prepareBookingFields({
-      name,
-      phone,
-      service,
-      propertyType,
-      location,
-      landmark,
-      description,
-      appointmentDate,
-      appointmentTime,
-      gps,
+      name: currentForm.name,
+      phone: currentForm.phone,
+      service: currentForm.service,
+      propertyType: currentForm.propertyType,
+      location: currentForm.location,
+      landmark: currentForm.landmark,
+      description: currentForm.description,
+      appointmentDate: currentForm.appointmentDate,
+      appointmentTime: currentForm.appointmentTime,
+      gps: currentForm.gps,
     })
     if (!prepared.ok) {
       setError(prepared.error)
       return
     }
     const { fields } = prepared
-    if (appointmentDate && appointmentDate < localDateString()) {
+    if (currentForm.appointmentDate && currentForm.appointmentDate < localDateString()) {
       setError('Please choose today or a future date for your preferred visit.')
       return
     }
-    if (photos.length > 5) {
+    if (currentPhotos.length > 5) {
       setError('Please attach no more than 5 photos.')
       return
     }
@@ -124,19 +287,21 @@ export function Book({ go }: { go: (tab: string) => void }) {
       setError('Complete the security check before submitting your request.')
       return
     }
-    if (photos.length > 0 && !photoTurnstileToken) {
+    if (currentPhotos.length > 0 && !photoTurnstileToken) {
       setError('Complete the photo security check before submitting your request.')
       return
     }
     try {
-      localStorage.setItem('bo_customer_profile_v1', JSON.stringify({ name: fields.customer_name, phone: fields.phone, location: location.trim() }))
+      localStorage.setItem('bo_customer_profile_v1', JSON.stringify({ name: fields.customer_name, phone: fields.phone, location: currentForm.location.trim() }))
     } catch { /* Booking can continue if local profile storage is unavailable. */ }
+    const submittedGeneration = session.getGeneration()
+    savingRef.current = true
     setSaving(true)
     try {
       const created = await submitBookingRequest(
         {
           fields,
-          photos,
+          photos: currentPhotos,
           bookingTurnstileToken,
           photoTurnstileToken,
         },
@@ -146,19 +311,25 @@ export function Book({ go }: { go: (tab: string) => void }) {
           uploadPhotos,
         },
       )
-      setSubmitted({
-        reference: created.reference,
-        photoError: created.photoError,
-        sessionSaved: created.sessionSaved,
-      })
-      setStep('confirm')
+      clearPersistedDraft(submittedGeneration)
+      if (mountedRef.current) {
+        setSubmitted({
+          reference: created.reference,
+          photoError: created.photoError,
+          sessionSaved: created.sessionSaved,
+        })
+        setStep('confirm')
+      }
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'We could not submit your request. Please check your connection and try again.')
-      setBookingTurnstileToken(null)
-      setPhotoTurnstileToken(null)
-      setChallengeKey((key) => key + 1)
+      if (mountedRef.current) {
+        setError(submitError instanceof Error ? submitError.message : 'We could not submit your request. Please check your connection and try again.')
+        setBookingTurnstileToken(null)
+        setPhotoTurnstileToken(null)
+        setChallengeKey((key) => key + 1)
+      }
     } finally {
-      setSaving(false)
+      savingRef.current = false
+      if (mountedRef.current) setSaving(false)
     }
   }
 
@@ -174,6 +345,8 @@ export function Book({ go }: { go: (tab: string) => void }) {
     )
   }
 
+  const formLocked = hydrating || saving
+
   return (
     <Screen>
       <div style={{ padding: '24px 20px 8px' }}>
@@ -181,43 +354,52 @@ export function Book({ go }: { go: (tab: string) => void }) {
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginTop: 6 }}>
           Share a few details below. Our team will review your request and contact you to confirm availability.
         </p>
+        {hydrating && (
+          <p role="status" style={{ color: 'var(--text-body)', fontSize: 13, marginTop: 10 }}>Restoring your saved draft…</p>
+        )}
+        {draftPresent && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12 }}>
+            <span style={{ color: 'var(--text-body)', fontSize: 12 }}>Draft saved on this device.</span>
+            <ActionButton variant="outline" size="sm" disabled={formLocked} onClick={discardDraft}>Discard Draft</ActionButton>
+          </div>
+        )}
       </div>
       <div style={{ padding: '16px 20px', display: 'grid', gap: 16 }}>
         <Card>
           <div style={{ display: 'grid', gap: 16 }}>
             <Field label="Your Name">
-              <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="e.g. Bradley Otieno" />
+              <input style={inputStyle} disabled={formLocked} value={form.name} onChange={(e) => updateForm({ name: e.target.value })} maxLength={100} placeholder="e.g. Bradley Otieno" />
             </Field>
             <Field label="Phone Number">
-              <input style={inputStyle} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0713 616 932" inputMode="tel" />
+              <input style={inputStyle} disabled={formLocked} type="tel" autoComplete="tel" value={form.phone} onChange={(e) => updateForm({ phone: e.target.value })} placeholder="e.g. 0713 616 932" inputMode="tel" />
               <span style={hintStyle}>Kenyan mobile number used to contact you about this request.</span>
             </Field>
             <Field label="Service Required">
-              <select style={inputStyle} value={service} onChange={(e) => setService(e.target.value)}>
+              <select style={inputStyle} disabled={formLocked} value={form.service} onChange={(e) => updateForm({ service: e.target.value })}>
                 {SERVICES.map((s) => (
                   <option key={s.id} value={s.name}>{s.name}</option>
                 ))}
               </select>
             </Field>
             <Field label="Property Type">
-              <select style={inputStyle} value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
+              <select style={inputStyle} disabled={formLocked} value={form.propertyType} onChange={(e) => updateForm({ propertyType: e.target.value })}>
                 {PROPERTY_TYPES.map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
               </select>
             </Field>
             <Field label="Location / Address">
-              <input style={inputStyle} autoComplete="street-address" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} placeholder="Area, street or building name" />
+              <input style={inputStyle} disabled={formLocked} autoComplete="street-address" value={form.location} onChange={(e) => updateForm({ location: e.target.value })} maxLength={200} placeholder="Area, street or building name" />
             </Field>
             <Field label="Nearest Landmark (optional)">
-              <input style={inputStyle} value={landmark} onChange={(e) => setLandmark(e.target.value)} maxLength={200} placeholder="e.g. Near a school, shop or stage" />
+              <input style={inputStyle} disabled={formLocked} value={form.landmark} onChange={(e) => updateForm({ landmark: e.target.value })} maxLength={200} placeholder="e.g. Near a school, shop or stage" />
             </Field>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <Field label="Preferred Date (optional)">
-                <input style={inputStyle} type="date" min={localDateString()} value={appointmentDate} onChange={(e) => setAppointmentDate(e.target.value)} />
+                <input style={inputStyle} disabled={formLocked} type="date" min={localDateString()} value={form.appointmentDate} onChange={(e) => updateForm({ appointmentDate: e.target.value })} />
               </Field>
               <Field label="Preferred Time (optional)">
-                <select style={inputStyle} value={appointmentTime} onChange={(e) => setAppointmentTime(e.target.value)}>
+                <select style={inputStyle} disabled={formLocked} value={form.appointmentTime} onChange={(e) => updateForm({ appointmentTime: e.target.value })}>
                   <option value="">Any time</option>
                   <option value="Morning (8 AM–12 PM)">Morning</option>
                   <option value="Afternoon (12 PM–4 PM)">Afternoon</option>
@@ -228,8 +410,9 @@ export function Book({ go }: { go: (tab: string) => void }) {
             <Field label="Describe the Problem (optional)">
               <textarea
                 style={{ ...inputStyle, minHeight: 90, resize: 'vertical' }}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                disabled={formLocked}
+                value={form.description}
+                onChange={(e) => updateForm({ description: e.target.value })}
                 maxLength={1200}
                 placeholder="What is happening, when did it start, anything we should know?"
               />
@@ -239,30 +422,20 @@ export function Book({ go }: { go: (tab: string) => void }) {
 
         <Card>
           <div style={{ fontWeight: 700, fontFamily: 'Space Grotesk', fontSize: 15, marginBottom: 6 }}>Photos (optional)</div>
-          <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>A photo helps us prepare. Up to 5 images, maximum 5 MB each.</p>
+          <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>Take a photo or choose from your gallery. Up to 5 images, maximum 5 MB each.</p>
           <div aria-live="polite" style={{ fontSize: 12, color: 'var(--text-body)', marginBottom: 10 }}>{photos.length} of 5 photos selected</div>
           <input
-            ref={cameraRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={addPhotos}
-          />
-          <input
-            ref={galleryRef}
+            ref={photoInputRef}
             type="file"
             accept="image/*"
             multiple
             hidden
+            disabled={formLocked}
             onChange={addPhotos}
           />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <ActionButton variant="outline" size="sm" onClick={() => cameraRef.current?.click()}>
-              Take Photo
-            </ActionButton>
-            <ActionButton variant="outline" size="sm" onClick={() => galleryRef.current?.click()}>
-              Choose from Gallery
+            <ActionButton variant="outline" size="sm" disabled={formLocked} onClick={() => photoInputRef.current?.click()}>
+              Add Photos
             </ActionButton>
           </div>
           {photos.length > 0 && (
@@ -276,7 +449,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
               {photos.map((p, index) => (
                 <div key={`${p.name}-${p.size}-${index}`} style={{ position: 'relative', minWidth: 0 }}>
                   <img src={photoUrls[index]} alt={`Selected attachment ${index + 1}`} style={{ width: '100%', height: 84, objectFit: 'cover', borderRadius: 10, background: 'var(--neutral-100)' }} />
-                  <button type="button" aria-label={`Remove ${p.name}`} onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))} style={{ position: 'absolute', top: 4, right: 4, border: 0, borderRadius: 999, width: 24, height: 24, background: '#111827', color: '#fff', cursor: 'pointer' }}>×</button>
+                  <button type="button" disabled={formLocked} aria-label={`Remove ${p.name}`} onClick={() => removePhoto(index)} style={{ position: 'absolute', top: 4, right: 4, border: 0, borderRadius: 999, width: 24, height: 24, background: '#111827', color: '#fff', cursor: formLocked ? 'not-allowed' : 'pointer' }}>×</button>
                   <div style={{ fontSize: 11, color: 'var(--neutral-600)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 4 }}>{p.name}</div>
                 </div>
               ))}
@@ -289,16 +462,16 @@ export function Book({ go }: { go: (tab: string) => void }) {
           <p style={{ fontSize: 13, color: 'var(--text-body)', marginBottom: 12 }}>
             Optional — helps your electrician find you faster. Only shared for this request.
           </p>
-          {gpsStatus === 'granted' && gps ? (
+          {gpsStatus === 'granted' && form.gps ? (
             <div style={{ fontSize: 13, color: 'var(--success)', fontWeight: 600 }}>
-              Location attached ({gps.lat.toFixed(4)}, {gps.lng.toFixed(4)})
+              Location attached ({form.gps.lat.toFixed(4)}, {form.gps.lng.toFixed(4)})
             </div>
           ) : gpsStatus === 'loading' ? (
             <Spinner />
           ) : gpsStatus === 'denied' ? (
             <div style={{ fontSize: 13, color: 'var(--text-body)' }}>Location not available — we will use your address instead.</div>
           ) : (
-            <ActionButton variant="outline" size="sm" onClick={requestGps}>Attach My Location</ActionButton>
+            <ActionButton variant="outline" size="sm" disabled={formLocked} onClick={requestGps}>Attach My Location</ActionButton>
           )}
         </Card>
 
@@ -316,12 +489,30 @@ export function Book({ go }: { go: (tab: string) => void }) {
           </div>
         )}
 
-        <ActionButton size="lg" full disabled={saving} onClick={submit}>
+        <ActionButton size="lg" full disabled={formLocked || gpsStatus === 'loading'} onClick={submit}>
           {saving ? <Spinner color="#fff" /> : 'Submit Request'}
         </ActionButton>
       </div>
     </Screen>
   )
+}
+
+function getInitialBookingForm(selectedService: string | null): BookingDraftFields {
+  const profile = getSavedCustomerProfile()
+  return {
+    name: profile.name,
+    phone: profile.phone,
+    service: selectedService && SERVICES.some((item) => item.name === selectedService)
+      ? selectedService
+      : SERVICES[0].name,
+    propertyType: PROPERTY_TYPES[0],
+    location: profile.location,
+    landmark: '',
+    appointmentDate: '',
+    appointmentTime: '',
+    description: '',
+    gps: null,
+  }
 }
 
 function getSavedCustomerProfile(): { name: string; phone: string; location: string } {

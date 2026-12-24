@@ -4,6 +4,7 @@ import { PwaUpdatePrompt } from './components/PwaUpdatePrompt'
 import { Spinner } from './components/ui'
 import { Home, Logo } from './screens/Home'
 import { getStoredSession } from './lib/session'
+import { hasStoredBookingDraft } from './lib/booking-draft'
 import { fetchCustomerMessages } from './lib/customer-api'
 
 const Services = lazy(() => import('./screens/Services').then((m) => ({ default: m.Services })))
@@ -33,7 +34,7 @@ function isAppInstalled() {
 
 export default function App() {
   const [showSplash, setShowSplash] = useState(true)
-  const [tab, setTab] = useState('home')
+  const [tab, setTab] = useState(() => hasStoredBookingDraft() ? 'book' : 'home')
   const [unread, setUnread] = useState(false)
   const [showInstallInfo, setShowInstallInfo] = useState(false)
   const [showInstallChoice, setShowInstallChoice] = useState(false)
