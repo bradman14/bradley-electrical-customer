@@ -9,12 +9,14 @@ import {
   storeRequest,
   uploadPhotos,
 } from '../lib/session'
-import { createCustomerServiceRequest, type CreateServiceRequestFields } from '../lib/customer-api'
+import { createCustomerServiceRequest } from '../lib/customer-api'
+import { prepareBookingFields, submitBookingRequest } from '../lib/booking'
 import { TurnstileWidget } from '../components/TurnstileWidget'
 
 type Submitted = {
   reference: string
   photoError: string | null
+  sessionSaved: boolean
 }
 
 export function Book({ go }: { go: (tab: string) => void }) {
@@ -93,16 +95,23 @@ export function Book({ go }: { go: (tab: string) => void }) {
 
   async function submit() {
     setError(null)
-    if (!name.trim() || !phone.trim() || !location.trim()) {
-      setError('Please add your name, a valid phone number and your service location.')
+    const prepared = prepareBookingFields({
+      name,
+      phone,
+      service,
+      propertyType,
+      location,
+      landmark,
+      description,
+      appointmentDate,
+      appointmentTime,
+      gps,
+    })
+    if (!prepared.ok) {
+      setError(prepared.error)
       return
     }
-    const digits = phone.replace(/\D/g, '')
-    const normalizedPhone = digits.startsWith('254') ? digits : digits.startsWith('0') ? `254${digits.slice(1)}` : digits
-    if (!/^(254)(7|1)\d{8}$/.test(normalizedPhone)) {
-      setError('Enter a valid Kenyan mobile number, e.g. 0713 616 932 or +254 713 616 932.')
-      return
-    }
+    const { fields } = prepared
     if (appointmentDate && appointmentDate < localDateString()) {
       setError('Please choose today or a future date for your preferred visit.')
       return
@@ -120,26 +129,28 @@ export function Book({ go }: { go: (tab: string) => void }) {
       return
     }
     try {
-      localStorage.setItem('bo_customer_profile_v1', JSON.stringify({ name: name.trim(), phone: normalizedPhone, location: location.trim() }))
+      localStorage.setItem('bo_customer_profile_v1', JSON.stringify({ name: fields.customer_name, phone: fields.phone, location: location.trim() }))
     } catch { /* Booking can continue if local profile storage is unavailable. */ }
     setSaving(true)
     try {
-      const created = await ensureRequestRow({
-        fields: {
-          customer_name: name.trim(),
-          phone: normalizedPhone,
-          service,
-          property_type: propertyType,
-          location: landmark.trim() ? `${location.trim()} (Near: ${landmark.trim()})` : location.trim(),
-          problem: [description.trim(), appointmentDate ? `Preferred date: ${appointmentDate}` : '', appointmentTime ? `Preferred time: ${appointmentTime}` : ''].filter(Boolean).join('\n') || null,
-          latitude: gps?.lat ?? null,
-          longitude: gps?.lng ?? null,
+      const created = await submitBookingRequest(
+        {
+          fields,
+          photos,
+          bookingTurnstileToken,
+          photoTurnstileToken,
         },
-        photos,
-        bookingTurnstileToken,
-        photoTurnstileToken,
+        {
+          createRequest: createCustomerServiceRequest,
+          storeRequest,
+          uploadPhotos,
+        },
+      )
+      setSubmitted({
+        reference: created.reference,
+        photoError: created.photoError,
+        sessionSaved: created.sessionSaved,
       })
-      setSubmitted({ reference: created.reference, photoError: created.photoError })
       setStep('confirm')
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'We could not submit your request. Please check your connection and try again.')
@@ -156,6 +167,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
       <ConfirmScreen
         reference={submitted.reference}
         photoError={submitted.photoError}
+        sessionSaved={submitted.sessionSaved}
         onTrack={() => go('track')}
         onHome={() => go('home')}
       />
@@ -174,7 +186,7 @@ export function Book({ go }: { go: (tab: string) => void }) {
         <Card>
           <div style={{ display: 'grid', gap: 16 }}>
             <Field label="Your Name">
-              <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Bradley Otieno" />
+              <input style={inputStyle} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} placeholder="e.g. Bradley Otieno" />
             </Field>
             <Field label="Phone Number">
               <input style={inputStyle} type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 0713 616 932" inputMode="tel" />
@@ -195,10 +207,10 @@ export function Book({ go }: { go: (tab: string) => void }) {
               </select>
             </Field>
             <Field label="Location / Address">
-              <input style={inputStyle} autoComplete="street-address" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Area, street or building name" />
+              <input style={inputStyle} autoComplete="street-address" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} placeholder="Area, street or building name" />
             </Field>
             <Field label="Nearest Landmark (optional)">
-              <input style={inputStyle} value={landmark} onChange={(e) => setLandmark(e.target.value)} placeholder="e.g. Near a school, shop or stage" />
+              <input style={inputStyle} value={landmark} onChange={(e) => setLandmark(e.target.value)} maxLength={200} placeholder="e.g. Near a school, shop or stage" />
             </Field>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <Field label="Preferred Date (optional)">
@@ -348,49 +360,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   )
 }
 
-async function ensureRequestRow(args: {
-  fields: CreateServiceRequestFields
-  photos: File[]
-  bookingTurnstileToken: string
-  photoTurnstileToken: string | null
-}): Promise<{ id: string; reference: string; photoError: string | null }> {
-  const { fields, photos, bookingTurnstileToken, photoTurnstileToken } = args
-
-  const created = await createCustomerServiceRequest({
-    fields,
-    turnstileToken: bookingTurnstileToken,
-  })
-
-  storeRequest(created.access_token, {
-    id: created.id,
-    reference: created.reference,
-  })
-
-  let photoError: string | null = null
-
-  if (photos.length > 0 && photoTurnstileToken) {
-    try {
-      await uploadPhotos(
-        created.id,
-        created.access_token,
-        photos,
-        photoTurnstileToken,
-      )
-    } catch (uploadError) {
-      photoError = 'Photos could not be attached just now. Your service request is safely received. Please send the photos to our team on WhatsApp so we can review them.'
-      console.warn('Customer request was saved, but photos could not be uploaded.', uploadError)
-    }
-  }
-
-  return {
-    id: created.id,
-    reference: created.reference,
-    photoError,
-  }
-}
-
-
-function ConfirmScreen({ reference, photoError, onTrack, onHome }: { reference: string; photoError: string | null; onTrack: () => void; onHome: () => void }) {
+function ConfirmScreen({ reference, photoError, sessionSaved, onTrack, onHome }: { reference: string; photoError: string | null; sessionSaved: boolean; onTrack: () => void; onHome: () => void }) {
   return (
     <Screen>
       <div style={{ padding: '60px 20px', textAlign: 'center', animation: 'bo-fade-up 0.4s ease both' }}>
@@ -420,7 +390,14 @@ function ConfirmScreen({ reference, photoError, onTrack, onHome }: { reference: 
         <p style={{ color: 'var(--text-body)', fontSize: 14, marginBottom: 14 }}>
           Keep this reference to track your request. Our team will contact you to confirm availability and next steps.
         </p>
-        {photoError && <div role="status" style={{ color: 'var(--navy-900)', background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.35)', padding: 14, borderRadius: 10, fontSize: 13, marginBottom: 18 }}><strong>Your request is confirmed.</strong><p style={{ marginTop: 6 }}>{photoError}</p><a href="https://wa.me/254713616932" target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, color: 'var(--navy-900)', fontWeight: 700, textDecoration: 'underline' }}>Send photos on WhatsApp</a></div>}
+        {(!sessionSaved || photoError) && (
+          <div role="status" style={{ color: 'var(--navy-900)', background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.35)', padding: 14, borderRadius: 10, fontSize: 13, marginBottom: 18 }}>
+            <strong>Your request is confirmed.</strong>
+            {!sessionSaved && <p style={{ marginTop: 6 }}>This device could not save your tracking session. Keep your reference number above and contact us if you need to follow up.</p>}
+            {photoError && <p style={{ marginTop: 6 }}>{photoError}</p>}
+            <a href="https://wa.me/254713616932" target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: 10, color: 'var(--navy-900)', fontWeight: 700, textDecoration: 'underline' }}>{photoError ? 'Send photos on WhatsApp' : 'Contact us on WhatsApp'}</a>
+          </div>
+        )}
         <p style={{ color: 'var(--text-body)', fontSize: 12, marginBottom: 24 }}>Preferred dates and times are requests only and are subject to confirmation.</p>
         <div style={{ display: 'grid', gap: 12, maxWidth: 340, margin: '0 auto' }}>
           <ActionButton size="lg" full onClick={onTrack}>Track My Request</ActionButton>

@@ -121,19 +121,28 @@ test('maps customer account requests to canonical phone with legacy response ali
 })
 
 test('customer app screens use canonical production field names', async () => {
-  const [book, track, account, customerApi] = await Promise.all([
+  const [book, booking, track, account, customerApi] = await Promise.all([
     readFile(new URL('../src/screens/Book.tsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/lib/booking.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/Track.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/screens/CustomerAccount.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../src/lib/customer-api.ts', import.meta.url), 'utf8'),
   ])
 
-  assert.match(book, /fields:\s*\{[\s\S]*?phone:\s*normalizedPhone/)
-  assert.match(book, /\bproblem:\s*\[description\.trim\(\)/)
-  assert.match(book, /\blatitude:\s*gps\?\.lat \?\? null/)
-  assert.match(book, /\blongitude:\s*gps\?\.lng \?\? null/)
-  for (const legacy of ['customer_phone:', 'description:', 'customer_lat:', 'customer_lng:']) {
-    assert.equal(book.includes(legacy), false, `Book.tsx still sends ${legacy}`)
+  assert.match(book, /prepareBookingFields\(/)
+  assert.match(book, /submitBookingRequest\(/)
+  assert.match(booking, /fields: CreateServiceRequestFields = \{[\s\S]*?\bphone,/)
+  assert.match(booking, /customer_name:\s*customerName/)
+  assert.match(booking, /problem,/)
+  assert.match(booking, /\blatitude:\s*input\.gps\?\.lat \?\? null/)
+  assert.match(booking, /\blongitude:\s*input\.gps\?\.lng \?\? null/)
+  const fieldsBlock = booking.slice(
+    booking.indexOf('const fields: CreateServiceRequestFields = {'),
+    booking.indexOf('if (!customerName'),
+  )
+  assert.ok(fieldsBlock.length > 0)
+  for (const legacy of ['customer_phone', 'description', 'customer_lat', 'customer_lng']) {
+    assert.equal(fieldsBlock.includes(legacy), false, `booking fields still send ${legacy}`)
   }
 
   assert.ok(
