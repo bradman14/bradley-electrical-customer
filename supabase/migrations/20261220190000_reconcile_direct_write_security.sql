@@ -105,7 +105,6 @@ revoke insert, update, delete on table public.electrician_locations from public,
 drop policy if exists "Customer can upload photos for own request" on storage.objects;
 drop policy if exists "customers_upload_own_photos" on storage.objects;
 drop policy if exists "Public can upload service photos" on storage.objects;
-revoke insert on table storage.objects from public, anon, authenticated;
 
 -- Close table-level privileges that bypass RLS (TRUNCATE, REFERENCES, TRIGGER,
 -- MAINTAIN) and remove every anonymous direct write from the public schema.
@@ -131,10 +130,6 @@ begin
   end loop;
 end $$;
 
-revoke update, delete, truncate, references, trigger on table storage.objects
-  from public, anon, authenticated;
-revoke insert, update, delete, truncate, references, trigger on table storage.buckets
-  from public, anon, authenticated;
 
 -- Verify the direct-write surfaces are closed while admin and portal access remain.
 do $$
@@ -164,8 +159,7 @@ begin
      or has_table_privilege('anon', 'public.electrician_locations', 'INSERT')
      or has_table_privilege('anon', 'public.electrician_locations', 'UPDATE')
      or has_table_privilege('anon', 'public.electrician_locations', 'DELETE')
-     or has_table_privilege('anon', 'storage.objects', 'INSERT')
-     or has_table_privilege('authenticated', 'storage.objects', 'INSERT') then
+ then
     raise exception 'Direct customer write privileges remain after reconciliation migration.';
   end if;
 
@@ -325,25 +319,29 @@ begin
     end if;
   end loop;
 
-  if has_table_privilege('anon', 'storage.objects', 'INSERT')
-     or has_table_privilege('anon', 'storage.objects', 'UPDATE')
-     or has_table_privilege('anon', 'storage.objects', 'DELETE')
-     or has_table_privilege('anon', 'storage.objects', 'TRUNCATE')
-     or has_table_privilege('anon', 'storage.objects', 'REFERENCES')
-     or has_table_privilege('anon', 'storage.objects', 'TRIGGER')
-     or has_table_privilege('authenticated', 'storage.objects', 'INSERT')
-     or has_table_privilege('authenticated', 'storage.objects', 'UPDATE')
-     or has_table_privilege('authenticated', 'storage.objects', 'DELETE')
-     or has_table_privilege('authenticated', 'storage.objects', 'TRUNCATE')
-     or has_table_privilege('authenticated', 'storage.objects', 'REFERENCES')
-     or has_table_privilege('authenticated', 'storage.objects', 'TRIGGER')
-     or has_table_privilege('anon', 'storage.buckets', 'INSERT')
-     or has_table_privilege('anon', 'storage.buckets', 'UPDATE')
-     or has_table_privilege('anon', 'storage.buckets', 'DELETE')
-     or has_table_privilege('authenticated', 'storage.buckets', 'INSERT')
-     or has_table_privilege('authenticated', 'storage.buckets', 'UPDATE')
-     or has_table_privilege('authenticated', 'storage.buckets', 'DELETE') then
-    raise exception 'Client roles retain unexpected storage write privileges after reconciliation migration.';
+  -- Storage ACLs are owned by Supabase's managed storage role. Enforce
+  -- customer write isolation through RLS policies, which are the supported
+  -- Storage API authorization boundary for client uploads.
+  if not exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'storage' and c.relname = 'objects' and c.relrowsecurity
+  ) or not exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'storage' and c.relname = 'buckets' and c.relrowsecurity
+  ) then
+    raise exception 'Storage RLS must remain enabled.';
+  end if;
+
+  if exists (
+    select 1 from pg_policies p
+    where p.schemaname = 'storage'
+      and p.tablename in ('objects', 'buckets')
+      and p.cmd in ('INSERT', 'UPDATE', 'DELETE', 'ALL')
+      and p.roles && array['public', 'anon', 'authenticated']::name[]
+  ) then
+    raise exception 'Client-facing storage write policies remain after reconciliation migration.';
   end if;
 end $$;
 
