@@ -125,7 +125,7 @@ export function Messages({ go }: { go: (tab: string) => void }) {
         {sendError} Your draft is available to retry.
       </div>}
 
-      <div style={{ position: 'fixed', bottom: 72, left: 0, right: 0, padding: '12px 16px', background: 'rgba(248,250,252,0.9)', backdropFilter: 'blur(10px)', borderTop: '1px solid var(--neutral-200)', display: 'flex', gap: 10 }}>
+      <div style={{ position: 'fixed', bottom: 72, left: 0, right: 0, maxWidth: 560, margin: '0 auto', padding: '12px 16px', background: 'rgba(248,250,252,0.9)', backdropFilter: 'blur(10px)', borderTop: '1px solid var(--neutral-200)', display: 'flex', gap: 10 }}>
         <input value={draft} onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') void send() }}
           aria-label="Write a message to B.O Electrical Solutions" placeholder="Write a message…" maxLength={2000}

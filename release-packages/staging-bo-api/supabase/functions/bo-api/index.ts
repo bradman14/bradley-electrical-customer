@@ -1428,15 +1428,15 @@ async function handleCustomerAccount(
       : null
 
   const customerRows: JsonObject[] = []
-  const customerIds: string[] = []
+  const ownedCustomerIds: string[] = []
   const seenCustomerIds = new Set<string>()
 
-  const addCustomers = (rows: JsonObject[] | null) => {
+  const addCustomers = (rows: JsonObject[] | null, owned: boolean) => {
     for (const row of rows ?? []) {
       const id = typeof row.id === 'string' ? row.id : null
       if (!id || seenCustomerIds.has(id)) continue
       seenCustomerIds.add(id)
-      customerIds.push(id)
+      if (owned) ownedCustomerIds.push(id)
       customerRows.push(row)
     }
   }
@@ -1464,7 +1464,7 @@ async function handleCustomerAccount(
     )
   }
 
-  addCustomers(ownedCustomers)
+  addCustomers(ownedCustomers, true)
 
   if (email) {
     const { data: unownedEmailCustomers, error: emailCustomerError } =
@@ -1491,7 +1491,7 @@ async function handleCustomerAccount(
       )
     }
 
-    addCustomers(unownedEmailCustomers)
+    addCustomers(unownedEmailCustomers, false)
   }
 
   const requestRows: JsonObject[] = []
@@ -1568,14 +1568,19 @@ async function handleCustomerAccount(
     addRequests(emailRequests)
   }
 
-  if (customerIds.length > 0) {
+  if (email && ownedCustomerIds.length > 0) {
+    // Only owned customer directory records (auth_user_id = user.id) may link
+    // legacy anonymous requests that have neither an owner nor a different email.
+    // Owned requests are already fetched above; matching-email requests too.
     const { data: customerRequests, error: customerRequestError } =
       await supabase
         .from('service_requests')
         .select(
           CUSTOMER_ACCOUNT_REQUEST_SELECT,
         )
-        .in('customer_id', customerIds)
+        .in('customer_id', ownedCustomerIds)
+        .is('customer_user_id', null)
+        .is('customer_email', null)
         .order('created_at', { ascending: false })
         .limit(30)
 

@@ -19,7 +19,7 @@
       "order": 1,
       "repository": "Power Pilot",
       "file": "supabase/migrations/20261217190000_admin_request_contract_hardening.sql",
-      "sha256": "7FBBE64DF9332B0C23335EA958461B863E9AB8B52A20BBBEB83D8A08850FE4E9",
+      "sha256": "BF14098C3A0A4507C5E0D7DF30667994F91CC0645133ADF373291E597A49CBD8",
       "preflight": "full request policy, grant and function fingerprint; stop on ambiguous request ownership"
     },
     {
@@ -40,7 +40,7 @@
       "order": 4,
       "repository": "Customer-App",
       "file": "supabase/migrations/20261218190000_production_edge_api_prerequisites.sql",
-      "sha256": "7140BE07A3B53FE6FF5AB7E98F6FFFBB92C8002CA56653C69DE146591610FFA9",
+      "sha256": "0FEC3C623E2F005AD05BB571BE38BE74FC9830E60C0E540ACF0C95D72311057F",
       "preflight": "exact Edge rate-limit, nonce and function privilege fingerprints"
     },
     {

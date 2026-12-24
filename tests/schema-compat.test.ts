@@ -244,4 +244,8 @@ test('customer account email matching is exact and never treats address characte
   assert.doesNotMatch(accountHandler, /body\.email|body\.customer_email/)
   assert.match(accountHandler, /user\.email_confirmed_at/)
   assert.match(accountHandler, /user\.email\?\.trim\(\)\.toLowerCase\(\)/)
+  assert.match(
+    accountHandler,
+    /if \(email && ownedCustomerIds\.length > 0\)[\s\S]*?\.in\('customer_id', ownedCustomerIds\)\s*\.is\('customer_user_id', null\)\s*\.is\('customer_email', null\)/,
+  )
 })

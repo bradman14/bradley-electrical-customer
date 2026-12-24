@@ -40,7 +40,13 @@ export async function validateForwardAllowlist(manifest, read = readFile) {
       errors.push(`Migration file is missing at step ${index + 1}.`)
       continue
     }
-    const actual = createHash('sha256').update(content).digest('hex')
+    // Canonicalize CRLF -> LF only so Git core.autocrlf checkouts on Windows
+    // match LF-pinned Git-blob SHA-256 digests. Any SQL, comment, or whitespace
+    // modification still changes the digest and fails validation.
+    const canonical = Buffer.isBuffer(content)
+      ? Buffer.from(content.toString('utf8').replaceAll('\r\n', '\n'), 'utf8')
+      : String(content).replaceAll('\r\n', '\n')
+    const actual = createHash('sha256').update(canonical).digest('hex')
     if (actual.toLowerCase() !== step.sha256.toLowerCase()) errors.push(`SQL checksum mismatch at step ${index + 1}.`)
   }
   const excluded = new Set((manifest.excludedSupersededMigrations ?? []).map((name) => name.toLowerCase()))

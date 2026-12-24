@@ -119,7 +119,7 @@ async function proxyApi(request: Request, env: Env): Promise<Response> {
   if (contentType) forwardHeaders.set("Content-Type", contentType);
   forwardHeaders.set("apikey", env.SUPABASE_ANON_KEY);
   const authorization = request.headers.get("Authorization");
-  if (authorization?.startsWith("Bearer ")) forwardHeaders.set("Authorization", authorization);
+  if (authorization && /^Bearer /i.test(authorization)) forwardHeaders.set("Authorization", authorization);
   forwardHeaders.set("X-BO-Proxy-Time", timestamp);
   forwardHeaders.set("X-BO-Proxy-Nonce", nonce);
   forwardHeaders.set("X-BO-Client-IP", clientIp);

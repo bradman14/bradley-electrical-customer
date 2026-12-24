@@ -8,7 +8,7 @@
   "files": [
     {
       "path": "supabase/functions/bo-api/index.ts",
-      "sha256": "7147ccb002b6d52ef3d14c72390bef24bfeee76647025692be062e48158f65cc"
+      "sha256": "c89d9395e032aa1ff60ee6a8ffcb9e2b6418be637438e615933dedbc22b401b9"
     },
     {
       "path": "supabase/functions/bo-api/_shared/edge-proxy-auth.ts",
